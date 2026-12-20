@@ -6,7 +6,7 @@
 [![Build baseline](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml)
 [![Check for updates](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml)
 
-[Run a check](#run-a-check) · [Review Nova](docs/nova.md) · [Inspect a bundle](docs/artifacts.md) · [Update the source lock](docs/updates.md) · [Trust and safety](SECURITY.md)
+[First verified build](docs/baseline-2026121600.md) · [Run a check](#run-a-check) · [Review Nova](docs/nova.md) · [Inspect a bundle](docs/artifacts.md) · [Updates](docs/updates.md)
 
 > [!IMPORTANT]
 > This is an independent research project. The first target is a **clean reference build**. It contains no SukiSU, SUSFS or KPM. Nothing here flashes a phone, produces an installable OTA or changes a bootloader. Never flash individual files from an Actions artifact.
@@ -22,12 +22,15 @@
 | Build service | GitHub-hosted Ubuntu 24.04 x64 |
 | Output | Verified research bundle, checksums and GitHub provenance |
 
+**First result** · [Run 50682107086](docs/baseline-2026121600.md) passed all 403 driver signature checks. The kernel configuration matched the official release. The report lists the differences in the build ID, certificate and driver type metadata.
+
 ## Run a check
 
 1. Open [Preflight](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/preflight.yml). Choose **Run workflow** on `main`.
 2. Review the summary. Look for the release, both source revisions, module counts and a successful Kleaf analysis. Copy the numeric **Preflight ID**.
 3. Open [Build baseline](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml). Choose the same `main` commit and paste the ID. The build rejects outdated checks and repeats the input checks on its own VM.
 4. Wait for **both** jobs to pass. Download the artifact from the run summary and [verify it](docs/artifacts.md).
+5. To compare it with the original release, enter the **build** run ID in [Compare a build](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/compare.yml). This reads an existing artifact without recompiling.
 
 If anything fails, stop and open the first failed step. [Troubleshooting](docs/troubleshooting.md) explains what the checks mean. No workflow automatically reruns a failed build.
 
@@ -46,6 +49,7 @@ For the initial reference, the 403 modules split into 310 Pixel drivers and 93 c
 | Review and adopt a proposed profile | [Update guide](docs/updates.md) |
 | Understand which revisions and files are trusted | [Source notes](docs/sources.md) |
 | Check the archive and signing certificate | [Artifact guide](docs/artifacts.md) |
+| Review permissions and signing boundaries | [Security model](SECURITY.md) |
 | Diagnose an Actions failure | [Troubleshooting](docs/troubleshooting.md) |
 
 All workflows run on demand. No repository secrets, external build account or personal signing keys are needed. No unattended publication is configured.

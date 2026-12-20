@@ -4,6 +4,12 @@
 
 **Research artifact only.** A successful build has not been tested on hardware. The bundle is not a boot image, a factory image or an OTA. Do not select it in a root manager, Custota or fastboot.
 
+## Compare on GitHub
+
+Open [Compare a build](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/compare.yml) and enter the numeric ID of the completed **Build baseline** run. The artifact must still be available and its source profile must match the one in the repository. This action verifies provenance and checksums, then compares the output with the signed release. It does not execute any downloaded binaries.
+
+The summary lists how many unwrapped module payloads matched and how many differed only in BTF section data. Review the latter in `comparison.json`. Changes outside the expected kernel fields or module section data stop the comparison. A successful comparison does not imply hardware compatibility.
+
 ## Download and verify
 
 Open a successful [Build baseline run](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml). Check that its **provenance** job passed. Download and unzip the Actions artifact into an empty directory.
