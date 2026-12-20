@@ -1,0 +1,38 @@
+name: Review Nova
+run-name: Inspect Nova metadata against the clean Pixel kernel
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+env:
+  GIT_TERMINAL_PROMPT: '0'
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONUNBUFFERED: '1'
+  LC_ALL: C.UTF-8
+
+jobs:
+  inspect:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Ghopp3r/SukiSU-GrapheneOS'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the reviewed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Verify the reference kernel and read pinned source metadata
+        run: |
+          if ! command -v lz4 >/dev/null; then
+            sudo apt-get -o Acquire::Retries=3 update -qq
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends lz4
+          fi
+          python3 -B scripts/nova.py
+      - name: Upload the compatibility notes
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: nova-review-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/kodiak/nova-review.json
+          if-no-files-found: error
+          retention-days: 7

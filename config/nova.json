@@ -1,0 +1,47 @@
+{
+  "schema": 1,
+  "profiles": [
+    {
+      "label": "v3.0.0",
+      "commit": "c60f21b9e00e35e898f8d21e0612465b76b9beec",
+      "files": {
+        "Kconfig": "5ba6f691f8f5739cf988845103165a9f2941a4e5ac0cbe661c8cc711005a00b6",
+        "Kbuild": "f48a2d54b38f2c400c352bc895939b70f9095507cd775e353971627c4e062a73"
+      }
+    },
+    {
+      "label": "msg 6.18 reference",
+      "commit": "1439545f12bffe0263690ba862139b70ee5f20cf",
+      "files": {
+        "Kconfig": "5ba6f691f8f5739cf988845103165a9f2941a4e5ac0cbe661c8cc711005a00b6",
+        "Kbuild": "db47ada3e9da6203eafd212b2e2952478b91125ea6a35eb697fc917b75d8d717"
+      }
+    },
+    {
+      "label": "main · 2026-12-19",
+      "commit": "4d2be92086794b33afad813e7e032dab99a97623",
+      "files": {
+        "Kconfig": "7a7e6306fee4de1b148453c5df36d5e96513adeb746948a6f73dfaf9639edbf0",
+        "Kbuild": "fdf1a6f07f1348f0eae096c00f732538cada3bdc5ae9069a2b2e8003a354fd0f"
+      }
+    },
+    {
+      "label": "builtin",
+      "commit": "4bec532dd447e2852aa8932afa768255350c103a",
+      "files": {
+        "Kconfig": "fb6719616d58ae20b9e5ce039f57f1d4e2bedad84cf37fb256039641550fa9bc",
+        "Makefile": "7140d0820aada6e6b42c12c1985c8c786e26124353ca5123eab45ce1929e39d5",
+        "ksu_main.c": "7ff4e802e48e1a4c51e6c9442dda73be1763f0c7ae98885d72379fff972ea235"
+      }
+    },
+    {
+      "label": "builtin-new",
+      "commit": "5a3ec4145059ed2c4f22c70a16a28a616e104c33",
+      "files": {
+        "Kconfig": "4eb0ce9c76304e351bb1a600dd4b4dd7386952369f724c893267894dc5f0f838",
+        "Makefile": "f8fba2431e4e7f9aa9d74ee91d8d7cf2202f1d0909878a967b3b7e550dcfa208",
+        "ksu.c": "02d1e26a6e2e10bd238811960677880466cbbcb8eec64fde1845a2bf5a9bb373"
+      }
+    }
+  ]
+}

@@ -6,7 +6,7 @@
 [![Build baseline](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml)
 [![Check for updates](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml)
 
-[Run a check](#run-a-check) · [Inspect a bundle](docs/artifacts.md) · [Update the source lock](docs/updates.md) · [Trust and safety](SECURITY.md)
+[Run a check](#run-a-check) · [Review Nova](docs/nova.md) · [Inspect a bundle](docs/artifacts.md) · [Update the source lock](docs/updates.md) · [Trust and safety](SECURITY.md)
 
 > [!IMPORTANT]
 > This is an independent research project. The first target is a **clean reference build**. It contains no SukiSU, SUSFS or KPM. Nothing here flashes a phone, produces an installable OTA or changes a bootloader. Never flash individual files from an Actions artifact.
@@ -42,6 +42,7 @@ For the initial reference, the 403 modules split into 310 Pixel drivers and 93 c
 | I want to… | Start here |
 | --- | --- |
 | Check for a newer stable release | [Check for updates](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml) |
+| Compare Nova source versions without building them | [Review Nova](docs/nova.md) |
 | Review and adopt a proposed profile | [Update guide](docs/updates.md) |
 | Understand which revisions and files are trusted | [Source notes](docs/sources.md) |
 | Check the archive and signing certificate | [Artifact guide](docs/artifacts.md) |
@@ -51,6 +52,6 @@ All workflows run on demand. No repository secrets, external build account or pe
 
 ## Scope and license
 
-The baseline is the control for future SukiSU compatibility work. An accepted build establishes that the toolchain produced a coherent set of files. Hardware testing and an OTA upgrade cycle are separate milestones.
+The baseline is the control for SukiSU compatibility work. The separate [Nova review](docs/nova.md) only reads metadata. An accepted kernel build establishes that the toolchain produced a coherent set of files. Hardware testing and an OTA upgrade cycle are separate milestones.
 
 Project scripts use [GPL-2.0-only](LICENSE). Upstream sources and components retain their respective licenses. This project is independent of Google, GrapheneOS and SukiSU.
