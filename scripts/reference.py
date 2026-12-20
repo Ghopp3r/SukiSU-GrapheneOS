@@ -6,7 +6,6 @@ import json
 import re
 import urllib.request
 import xml.etree.ElementTree as ET
-from pathlib import Path
 
 from common import (
     BANNER, COMMIT, ORG, PREBUILTS, RELEASE, TRUST, checkout, require, retry_transfer,
@@ -109,7 +108,8 @@ def candidate(top, lock):
         "manifest_common": xml.find("./project[@path='common']").get("revision"),
         "dependency_count": len(xml.findall("project")),
     })
-    write_json(top / "kodiak.json", updated)
+    # Preserve the reviewed order so an unchanged release produces a byte-identical file.
+    write_json(top / "kodiak.json", {key: updated[key] for key in lock})
     changes = [f"- {k}: {v}" for k, v in updated.items() if v != lock[k]]
     if not changes:
         changes = ["The checked-in profile matches stable."]

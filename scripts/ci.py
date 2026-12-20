@@ -15,8 +15,9 @@ from common import (
 from package import pack
 
 
-def check_run(record, current):
-    require(record["name"] == "Preflight", "Use a Preflight run")
+def check_run(record, current, workflow_id):
+    # A custom run-name can replace name in the run API. Match the workflow identity.
+    require(record["workflow_id"] == workflow_id, "Use a Preflight run")
     require(record["path"] == ".github/workflows/preflight.yml", "Unexpected workflow")
     require(record["status"] == "completed" and record["conclusion"] == "success",
             "The preflight run must finish successfully")
@@ -29,9 +30,12 @@ def check_run(record, current):
 
 def authorize(run_id):
     require(re.fullmatch(r"[1-9][0-9]{0,18}", run_id), "Expected a numeric Preflight run ID")
+    workflow = json.loads(run("gh", "api", f"repos/{CI_REPO}/actions/workflows/preflight.yml",
+                              capture=True))
     record = json.loads(run("gh", "api", f"repos/{CI_REPO}/actions/runs/{run_id}",
                             capture=True))
-    check_run(record, os.environ["GITHUB_SHA"])
+    require(str(record["id"]) == run_id, "Run ID mismatch")
+    check_run(record, os.environ["GITHUB_SHA"], workflow["id"])
     summary(f"### Preflight approved\n\nVerified successful run [{run_id}]"
             f"(https://github.com/{CI_REPO}/actions/runs/{run_id}) for this commit.")
 

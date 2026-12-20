@@ -6,7 +6,6 @@ import dataclasses
 import os
 import re
 import xml.etree.ElementTree as ET
-from pathlib import Path, PurePosixPath
 
 from common import COMMIT, ORG, checkout, disk, git, require, run, sha, summary
 

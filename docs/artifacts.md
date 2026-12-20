@@ -8,7 +8,19 @@
 
 Open a successful [Build baseline run](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml). Check that its **provenance** job passed. Download and unzip the Actions artifact into an empty directory.
 
-With GitHub CLI and Linux tools, run the following in that directory. These commands only verify and list files.
+### Windows, macOS or Linux
+
+From your reviewed checkout of this repository, use Python 3.14 with Zstandard support and an authenticated GitHub CLI. Copy the full 40-character commit you reviewed and the path of the unzipped directory.
+
+```powershell
+python -B scripts/review.py "path/to/artifact" --commit "full-reviewed-commit"
+```
+
+The verifier requires a GitHub-hosted run of the baseline workflow on `main` for that specific commit. It also checks the outer checksum, the file allowlist, every inner checksum and the driver counts. It never writes the contents of the tar archive to disk.
+
+### Manual inspection on Linux
+
+With GitHub CLI and Linux tools, run the following in the unzipped directory. These commands only verify and list files.
 
 ```sh
 sha256sum --check SHA256SUMS

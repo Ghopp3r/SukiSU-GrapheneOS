@@ -1,13 +1,17 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
 import copy
+import hashlib
+import json
 import os
 import struct
 import sys
+import tempfile
 import unittest
 import zlib
 from pathlib import Path
 from unittest.mock import patch
+from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
@@ -16,8 +20,8 @@ from ci import check_run
 from common import CI_REPO, TRUST, profile, runner_root, validate
 from kernel import SIGNATURE_END, check_settings, inspect_config, split_module
 from package import expected_counts, same_set
-from reference import verify_platform
-from sources import read_projects, safe_path
+from reference import candidate, verify_platform
+from sources import LINKS, REMOTES, read_projects, safe_path
 
 
 class ProfileTests(unittest.TestCase):
@@ -60,6 +64,50 @@ class ProfileTests(unittest.TestCase):
             with self.subTest(name=name), self.assertRaises(ValueError):
                 read_projects(xml, self.p)
 
+    def test_exact_common_override(self):
+        manifest = ET.Element("manifest")
+        for key, url in REMOTES.items():
+            ET.SubElement(manifest, "remote", name=key, fetch=url)
+        ET.SubElement(manifest, "default", remote="aosp")
+        entries = {}
+        for dest, (path, src) in LINKS.items():
+            if path not in entries:
+                entries[path] = ET.SubElement(
+                    manifest, "project", path=path, name="example", revision="a" * 40,
+                )
+            ET.SubElement(entries[path], "linkfile", src=src, dest=dest)
+        entries["common"].attrib.update(
+            name="kernel_common-6.18", remote="grapheneos", revision=self.p["manifest_common"],
+        )
+        data = ET.tostring(manifest)
+        lock = {**self.p, "dependency_count": len(entries)}
+        projects, effective = read_projects(data, lock)
+        revisions = {obj.path: obj.commit for obj in projects}
+        self.assertEqual(revisions["common"], self.p["common_commit"])
+        self.assertEqual(revisions["external/bionic"], "a" * 40)
+        self.assertIn(self.p["common_commit"].encode(), effective)
+        entries["common"].set("revision", "b" * 40)
+        with self.assertRaises(ValueError):
+            read_projects(ET.tostring(manifest), lock)
+
+    def test_unchanged_candidate_has_no_diff(self):
+        p = self.p
+        data = (f'<manifest><project path="common" revision="{p["manifest_common"]}"/>'
+                + "<project/>" * (p["dependency_count"] - 1) + "</manifest>").encode()
+        official = (p["platform_commit"], p["prebuilt_commit"])
+        lock = {**p, "manifest_sha256": hashlib.sha256(data).hexdigest()}
+        facts = {k: p[k] for k in ("linux_release", "image_sha256", "module_counts")}
+        with (tempfile.TemporaryDirectory() as name,
+              patch("reference.stable", return_value=p["os_release"]),
+              patch("reference.official", return_value=official),
+              patch("reference.observe", return_value=(facts, "a", "b")),
+              patch("reference.resolve", side_effect=[p["pixel_commit"], p["common_commit"]]),
+              patch("reference.download", return_value=data),
+              patch("reference.summary")):
+            candidate(Path(name), lock)
+            self.assertEqual((Path(name) / "kodiak.json").read_text(),
+                             json.dumps(lock, indent=2) + "\n")
+
 
 class KernelTests(unittest.TestCase):
     def setUp(self):
@@ -99,25 +147,27 @@ class WorkflowTests(unittest.TestCase):
     def setUp(self):
         self.rev = "e" * 40
         self.record = {
-            "name": "Preflight", "path": ".github/workflows/preflight.yml",
+            "name": "Check the spacecraft build inputs", "workflow_id": 123,
+            "path": ".github/workflows/preflight.yml",
             "status": "completed", "conclusion": "success", "head_sha": self.rev,
             "event": "workflow_dispatch", "head_branch": "main",
             "repository": {"full_name": CI_REPO}, "head_repository": {"full_name": CI_REPO},
         }
 
     def test_receipt(self):
-        check_run(self.record, self.rev)
+        check_run(self.record, self.rev, 123)
         for key, value in (("head_sha", "b" * 40), ("status", "running"),
                            ("event", "pull_request"), ("path", "other.yml"),
-                           ("conclusion", "failure"), ("head_branch", "feature")):
+                           ("conclusion", "failure"), ("head_branch", "feature"),
+                           ("workflow_id", 456)):
             with self.subTest(key=key), self.assertRaises(ValueError):
-                check_run({**self.record, key: value}, self.rev)
+                check_run({**self.record, key: value}, self.rev, 123)
 
     def test_other_repo(self):
         record = copy.deepcopy(self.record)
         record["head_repository"]["full_name"] = "other/repo"
         with self.assertRaises(ValueError):
-            check_run(record, self.rev)
+            check_run(record, self.rev, 123)
 
     def test_no_local_runner(self):
         with patch.dict(os.environ, {}, clear=True), self.assertRaises(ValueError):

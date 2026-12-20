@@ -1,6 +1,6 @@
 # SukiSU-GrapheneOS
 
-**A reproducible build recipe for the Pixel 11 Pro XL kernel.** Start with the unmodified GrapheneOS sources. Check the result against the kernel and drivers shipped for the phone.
+**Build and verify the Pixel 11 Pro XL kernel.** Start with the unmodified GrapheneOS sources. Compare the result with the kernel and drivers shipped for the phone.
 
 [![Preflight](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/preflight.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/preflight.yml)
 [![Build baseline](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml)
