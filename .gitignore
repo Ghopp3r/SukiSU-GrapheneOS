@@ -1,0 +1,19 @@
+# Public repository. Stage only project-owned text files.
+*
+!/.gitattributes
+!/.gitignore
+!/README.md
+!/SECURITY.md
+!/LICENSE
+!/.github/
+!/.github/workflows/
+!/.github/workflows/*.yml
+!/config/
+!/config/*.json
+!/docs/
+!/docs/*.md
+!/scripts/
+!/scripts/*.py
+!/scripts/*.sh
+!/tests/
+!/tests/*.py

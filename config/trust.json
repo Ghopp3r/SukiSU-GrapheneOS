@@ -1,0 +1,21 @@
+{
+  "allowed_signers_sha256": "e961fb1f44a4c069ca44d311a98ebecf2dc7fee39d5485629b8d66ec8bec98b3",
+  "required_settings": [
+    "ARM64",
+    "ARM64_4K_PAGES",
+    "ARM64_BTI_KERNEL",
+    "ARM64_MTE",
+    "CFI",
+    "KASAN_HW_TAGS",
+    "LOCK_DOWN_KERNEL_FORCE_INTEGRITY",
+    "MODVERSIONS",
+    "MODULES",
+    "MODULE_SIG",
+    "MODULE_SIG_ALL",
+    "MODULE_SIG_FORCE",
+    "MODULE_SIG_SHA256",
+    "RANDSTRUCT_FULL",
+    "SECURITY_SELINUX",
+    "SHADOW_CALL_STACK"
+  ]
+}

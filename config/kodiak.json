@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "device": "kodiak",
+  "target": "spacecraft",
+  "os_release": "2026121600",
+  "linux_release": "6.18.67-android17-6-gbe612a641401-spacecraft-4k",
+  "platform_commit": "b8bb8e751c76ff8cf8b99a8b5162a323df32327c",
+  "prebuilt_commit": "ceeb36c7a53f711ddcea601622cf52553c20d07d",
+  "image_sha256": "243e4c97df82d8f002efa9d7593d7d28ce9ab72632a48fbf7f0b5e5072edf0f4",
+  "pixel_commit": "01af8a31a075fab8d0586eb20dc660014b2d8955",
+  "common_commit": "be612a641401652253d2c5eb9298b494201c18a0",
+  "manifest_common": "dd9e9d4ad39b7efc7c25d1baf8c33f531a9be4a2",
+  "manifest_sha256": "132f214c649782da3e31071bc3bebbdc763e6e7e377d9a1ee38a812b64732594",
+  "dependency_count": 39,
+  "module_counts": {
+    "common": 93,
+    "pixel": 310
+  }
+}

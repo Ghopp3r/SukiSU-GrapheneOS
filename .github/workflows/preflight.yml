@@ -1,0 +1,67 @@
+name: Preflight
+run-name: Check the spacecraft build inputs
+
+on: workflow_dispatch
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kodiak-build
+  cancel-in-progress: false
+
+env:
+  GIT_TERMINAL_PROMPT: '0'
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONUNBUFFERED: '1'
+  LC_ALL: C.UTF-8
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Ghopp3r/SukiSU-GrapheneOS'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - name: Check out the reviewed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Lint workflow syntax and shell commands
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool='actionlint_1.7.12_linux_amd64.tar.gz'
+          digest='8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8'
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o "$tool" \
+            "https://github.com/rhysd/actionlint/releases/download/v1.7.12/$tool"
+          echo "$digest  $tool" | sha256sum --check
+          tar -xzf "$tool" actionlint
+          cd "$GITHUB_WORKSPACE"
+          "$RUNNER_TEMP/actionlint" -color
+          shellcheck scripts/runner.sh
+      - name: Check scripts and repository policy
+        run: |
+          python3 -B -m unittest discover -s tests -v
+          python3 -B scripts/audit.py
+          bash -n scripts/runner.sh
+      - name: Prepare disposable VM and check capacity
+        run: bash scripts/runner.sh
+      - name: Verify the release, sync the pinned sources and analyze the target
+        run: python3 -B scripts/ci.py prepare
+      - name: Publish the preflight receipt
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: preflight-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/kodiak/ready.json
+            ${{ runner.temp }}/kodiak/resolved.xml
+          if-no-files-found: error
+          retention-days: 7
+      - name: Show the run ID for the build
+        run: |
+          {
+            echo "### Ready for review"
+            echo "Preflight ID **$GITHUB_RUN_ID** for commit $GITHUB_SHA"
+            echo "No kernel compilation took place."
+          } >> "$GITHUB_STEP_SUMMARY"

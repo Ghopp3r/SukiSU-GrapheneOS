@@ -1,0 +1,103 @@
+name: Build baseline
+run-name: Build spacecraft from preflight ${{ inputs.preflight_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      preflight_id:
+        description: Numeric ID of a successful Preflight run on this main commit
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: kodiak-build
+  cancel-in-progress: false
+
+env:
+  GIT_TERMINAL_PROMPT: '0'
+  PYTHONDONTWRITEBYTECODE: '1'
+  PYTHONUNBUFFERED: '1'
+  LC_ALL: C.UTF-8
+
+jobs:
+  kernel:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Ghopp3r/SukiSU-GrapheneOS'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      bundle: ${{ steps.upload.outputs.artifact-url }}
+      name: ${{ steps.identity.outputs.name }}
+    steps:
+      - name: Check out the reviewed commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Require a green preflight for this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PREFLIGHT_ID: ${{ inputs.preflight_id }}
+        run: python3 -B scripts/ci.py authorize
+      - name: Check scripts and repository policy
+        run: |
+          python3 -B -m unittest discover -s tests -v
+          python3 -B scripts/audit.py
+          bash -n scripts/runner.sh
+      - name: Prepare disposable VM and check capacity
+        run: bash scripts/runner.sh
+      - name: Verify the release, sync the pinned sources and analyze the target
+        run: python3 -B scripts/ci.py prepare
+      - name: Compile the clean GrapheneOS kernel and drivers
+        run: python3 -B scripts/ci.py build
+      - name: Verify the kernel and every signed driver
+        run: python3 -B scripts/ci.py pack
+      - name: Name this build
+        id: identity
+        run: |
+          release=$(jq -er .os_release config/kodiak.json)
+          echo "name=kodiak-$release-baseline-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" >> "$GITHUB_OUTPUT"
+      - name: Upload the checked research bundle
+        id: upload
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.identity.outputs.name }}
+          path: |
+            ${{ runner.temp }}/kodiak/output/*.tar.zst
+            ${{ runner.temp }}/kodiak/output/SHA256SUMS
+          compression-level: 0
+          if-no-files-found: error
+          retention-days: 14
+
+  provenance:
+    needs: kernel
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      actions: read
+      attestations: write
+      id-token: write
+    steps:
+      - name: Download this run's bundle in a fresh VM
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.kernel.outputs.name }}
+          path: bundle
+      - name: Record GitHub build provenance
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: bundle/*.tar.zst
+          create-storage-record: false
+      - name: Link to the verified artifact
+        env:
+          BUNDLE: ${{ needs.kernel.outputs.bundle }}
+        run: |
+          {
+            echo "### [Download the kernel bundle]($BUNDLE)"
+            echo "Research output only. No OTA, boot image or device operation."
+          } >> "$GITHUB_STEP_SUMMARY"

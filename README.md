@@ -1,0 +1,56 @@
+# SukiSU-GrapheneOS
+
+**A reproducible build recipe for the Pixel 11 Pro XL kernel.** Start with the unmodified GrapheneOS sources. Check the result against the kernel and drivers shipped for the phone.
+
+[![Preflight](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/preflight.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/preflight.yml)
+[![Build baseline](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml)
+[![Check for updates](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml)
+
+[Run a check](#run-a-check) · [Inspect a bundle](docs/artifacts.md) · [Update the source lock](docs/updates.md) · [Trust and safety](SECURITY.md)
+
+> [!IMPORTANT]
+> This is an independent research project. The first target is a **clean reference build**. It contains no SukiSU, SUSFS or KPM. Nothing here flashes a phone, produces an installable OTA or changes a bootloader. Never flash individual files from an Actions artifact.
+
+## Current target
+
+| Component | Selection |
+| --- | --- |
+| Phone | Google Pixel 11 Pro XL · `kodiak` |
+| Kernel | `spacecraft` · ARM64 · 4 KiB pages |
+| Source of truth | [Reviewed source lock](config/kodiak.json) |
+| Baseline release | GrapheneOS `2026121600` · Linux `6.18.67` |
+| Build service | GitHub-hosted Ubuntu 24.04 x64 |
+| Output | Verified research bundle, checksums and GitHub provenance |
+
+## Run a check
+
+1. Open [Preflight](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/preflight.yml). Choose **Run workflow** on `main`.
+2. Review the summary. Look for the release, both source revisions, module counts and a successful Kleaf analysis. Copy the numeric **Preflight ID**.
+3. Open [Build baseline](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml). Choose the same `main` commit and paste the ID. The build rejects outdated checks and repeats the input checks on its own VM.
+4. Wait for **both** jobs to pass. Download the artifact from the run summary and [verify it](docs/artifacts.md).
+
+If anything fails, stop and open the first failed step. [Troubleshooting](docs/troubleshooting.md) explains what the checks mean. No workflow automatically reruns a failed build.
+
+## Why this repository exists
+
+A generic version such as `android17-6.18` does not identify a Pixel kernel. The published drivers record two different Git commits, one for the Android common kernel and one for the Pixel source tree. We verify the official release, read both IDs and compare them with the lock before using a compiler.
+
+For the initial reference, the 403 modules split into 310 Pixel drivers and 93 common modules. The release-specific [source notes](docs/sources.md) explain why checking out a tag by name would select different inputs.
+
+## Routine maintenance
+
+| I want to… | Start here |
+| --- | --- |
+| Check for a newer stable release | [Check for updates](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml) |
+| Review and adopt a proposed profile | [Update guide](docs/updates.md) |
+| Understand which revisions and files are trusted | [Source notes](docs/sources.md) |
+| Check the archive and signing certificate | [Artifact guide](docs/artifacts.md) |
+| Diagnose an Actions failure | [Troubleshooting](docs/troubleshooting.md) |
+
+All workflows run on demand. No repository secrets, external build account or personal signing keys are needed. No unattended publication is configured.
+
+## Scope and license
+
+The baseline is the control for future SukiSU compatibility work. An accepted build establishes that the toolchain produced a coherent set of files. Hardware testing and an OTA upgrade cycle are separate milestones.
+
+Project scripts use [GPL-2.0-only](LICENSE). Upstream sources and components retain their respective licenses. This project is independent of Google, GrapheneOS and SukiSU.
