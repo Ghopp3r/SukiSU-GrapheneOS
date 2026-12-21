@@ -1,0 +1,29 @@
+{
+  "repository": "SukiSU-Nova/SukiSU-Nova",
+  "commit": "1439545f12bffe0263690ba862139b70ee5f20cf",
+  "source_sha256": "8c69e06c89af239156b405294bb0f1c8dea07ae6da3f5655102788e10731f084",
+  "version": "3.0.0",
+  "version_code": 35001,
+  "manager": {
+    "name": "SukiSU_Nova_v3.0.0_35000-arm64-v8a-release.apk",
+    "release": "v3.0.0",
+    "sha256": "1202adb835a64d8b3df703da7884a2966f8728c131cffb29fb5f48d31d81ac85",
+    "certificate_sha256": "947ae944f3de4ed4c21a7e4f7953ecf351bfa2b36239da37a34111ad29993eef",
+    "certificate_size": 860,
+    "package": "com.sukisu.nova"
+  },
+  "integration_files": {
+    "drivers/Makefile": "32d5e6823a71712aaab73276e574a8c24c386602c2c05a4085d1e2abfa381d01",
+    "drivers/Kconfig": "9e43ef8fc6377e2097a8eaaca3b92a635d854a5cc3f8b16cf991f7f75e22f7d7",
+    "BUILD.bazel": "89187b6ae386b0baddd34e2b885dd7c39b05a6126c670891347b619a2df3c053"
+  },
+  "settings": {
+    "KSU": "y",
+    "KSU_MANUAL_SU": "y",
+    "KSU_DEBUG": "n",
+    "KPM": "n",
+    "KSU_DISABLE_MANAGER": "n",
+    "KSU_DISABLE_POLICY": "n",
+    "KSU_X86_PATCH_SYSCALL_DISPATCHER": "n"
+  }
+}
