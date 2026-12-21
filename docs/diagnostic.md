@@ -4,7 +4,7 @@
 
 ## Verified build for 2026121600
 
-The [preflight](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50874662494) and [kernel and provenance jobs](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50876555936) passed on [e0c26d6](https://github.com/Ghopp3r/SukiSU-GrapheneOS/commit/e0c26d6fcef7f8dcf3a9f1ed0a307094d80ece56). The [artifact](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50876555936/artifacts/17476403123) contains the diagnostic kernel and matching modules. It has not been booted on hardware.
+The [preflight](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50874662494) and [kernel and provenance jobs](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50876555936) passed on [e0c26d6](https://github.com/Ghopp3r/SukiSU-GrapheneOS/commit/e0c26d6fcef7f8dcf3a9f1ed0a307094d80ece56). The [artifact](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50876555936/artifacts/17476403123) contains the diagnostic kernel and matching modules. The subsequent [signed OTA](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50898718018) booted on slot A with the existing keys and completed snapshot merge. [The hardware findings](argv.md) localize the first failure to reading a startup argument.
 
 | Downloaded object | SHA-256 |
 | --- | --- |

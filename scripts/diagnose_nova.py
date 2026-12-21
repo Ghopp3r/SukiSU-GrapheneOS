@@ -12,24 +12,32 @@ import zipfile
 from pathlib import Path
 
 from common import require
-from sukisu_source import PATCH, overlay_lock
+from sukisu_source import ARGV_PATCH, PATCH, argv_lock, overlay_lock
 
 
-def labels():
+def labels(version=1):
+    require(version in (1, 2), "Unknown counter format")
     overlay_lock()
-    names = re.findall(r'^\+    \[NVD_([A-Z0-9_]+)\] = "\1",$', PATCH.read_text(), re.M)
-    require(len(names) == len(set(names)) == 66, "Unexpected event dictionary")
+    pattern = r'^\+    \[NVD_([A-Z0-9_]+)\] = "\1",$'
+    names = re.findall(pattern, PATCH.read_text(), re.M)
+    if version == 2:
+        argv_lock()
+        names.extend(re.findall(pattern, ARGV_PATCH.read_text(), re.M))
+    require(len(names) == len(set(names)) == (78 if version == 2 else 66),
+            "Unexpected event dictionary")
     return names
 
 
 def latest(lines):
-    names = labels()
+    lines = [line for line in lines if re.search(r"NOVA_DIAG[12] sample=", line)]
+    formats = {int(re.search(r"NOVA_DIAG([12]) sample=", l)[1]) for l in lines}
+    require(len(formats) == 1, "Missing or mixed diagnostic formats")
+    version, = formats
+    names = labels(version)
     samples = collections.defaultdict(dict)
     invalid = set()
     for line in lines:
-        if "NOVA_DIAG1 sample=" not in line:
-            continue
-        row = line.split("NOVA_DIAG1 ", 1)[1].strip()
+        row = line.split(f"NOVA_DIAG{version} ", 1)[1].strip()
         match = re.fullmatch(r"sample=(\d+) (?:group=(\d+) seq=(\d+) (.*)|end=(\d+))", row)
         if not match:
             continue
@@ -62,10 +70,10 @@ def latest(lines):
             continue
         if not all(0 <= c <= s <= seq and bool(c) == bool(s) for c, s in data.values()):
             continue
-        return {"sample": number, "sequence": seq,
+        return {"format": version, "sample": number, "sequence": seq,
                 "counts": {k: v[0] for k, v in data.items()},
                 "last_event": {k: v[1] for k, v in data.items()}}
-    raise ValueError("No complete stable NOVA_DIAG1 sample. Do not infer zero counts.")
+    raise ValueError("No complete stable Nova sample. Do not infer zero counts.")
 
 
 def kernel_section(stream):
@@ -76,8 +84,19 @@ def kernel_section(stream):
             continue
         if active and line.startswith(b"------ "):
             break
-        if active and b"NOVA_DIAG1 sample=" in line:
+        if active and re.search(rb"NOVA_DIAG[12] sample=", line):
             yield line.decode("utf-8", "replace")
+
+
+def verify_markers(image, name):
+    versions = {"original": 0, "diagnostic": 1, "argv": 2}
+    require(name in versions, "Unknown image variant")
+    version = versions[name]
+    seen = set(re.findall(rb"NOVA_DIAG([0-9]+) sample=", image))
+    require(seen == ({str(version).encode()} if version else set()), "Wrong diagnostic marker")
+    if version:
+        require(all(k.encode() + b"\0" in image for k in labels(version)),
+                "Missing diagnostic labels")
 
 
 def report(source):

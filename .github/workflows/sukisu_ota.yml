@@ -7,7 +7,7 @@ on:
         description: Kernel profile to inspect or rehearse
         type: choice
         default: original
-        options: [original, diagnostic]
+        options: [original, diagnostic, argv]
       build_id:
         description: Successful Nova kernel run for this profile
         required: true

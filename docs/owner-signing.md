@@ -35,7 +35,7 @@ Keep a session configuration outside this public repository. It contains local f
 | `rehearsal_id` | Successful full Nova OTA/Custota rehearsal |
 | `pilot_id` | Successful external-signing pilot on this commit |
 | `mode` | `owner` for the real package |
-| `variant` | `original` by default. Choose `diagnostic` only for the [instrumented kernel](diagnostic.md). Both signing sessions and the rehearsal must match. |
+| `variant` | `original` by default, `diagnostic` for the [instrumented kernel](diagnostic.md) or `argv` for the [argument reader candidate](argv.md). Both signing sessions and the rehearsal must match. |
 | `nonce` | A new random 32-character hexadecimal session identifier |
 | `work_directory` | A new directory outside the public checkout for public requests and results |
 | `avb_private`, `ota_private` | Existing encrypted private key paths |

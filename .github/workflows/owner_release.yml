@@ -8,7 +8,7 @@ on:
         description: Must match the reviewed rehearsal and local signing session
         type: choice
         default: original
-        options: [original, diagnostic]
+        options: [original, diagnostic, argv]
       build_id:
         description: Verified Nova kernel build ID
         required: true

@@ -23,7 +23,10 @@ from ota_inputs import fetch
 from package import DEVICE_FILES, copy_file
 from sukisu_verify import check_config, compare_config, manager_certificate, read_config
 from sukisu_verify import verify_drivers
-from sukisu_source import diagnostic, overlay_lock, PATCH, DIAGNOSTIC_LOCK
+from sukisu_source import (
+    DIAGNOSTIC_LOCK, VARIANTS, argv_lock, diagnostic, overlay_lock, patch_inputs, variant,
+)
+from diagnose_nova import verify_markers
 
 WORKFLOW = ".github/workflows/sukisu.yml"
 
@@ -37,7 +40,8 @@ def base():
 
 def receipt():
     return {
-        "variant": "diagnostic" if diagnostic() else "original",
+        "variant": variant(),
+        "argv_patch_sha256": argv_lock()["patch_sha256"] if variant() == "argv" else None,
         "patch_sha256": overlay_lock()["patch_sha256"] if diagnostic() else None,
         "overlay_lock": sha(DIAGNOSTIC_LOCK) if diagnostic() else None,
         "commit": os.environ["GITHUB_SHA"],
@@ -102,6 +106,9 @@ def config_preflight(top):
     reference_image = top / "reference/grapheneos/spacecraft/Image.lz4"
     _, original = inspect_config(read_image(reference_image))
     compare_config(original, cfg)
+    if variant() == "argv":
+        from argv_check import check
+        check(work / "SukiSU/kernel", cfg)
     (top / "nova-generated.config").write_text(cfg)
     sukisu_source.verify(top)
     summary("### Nova preflight passed\n\nKleaf includes the selected driver and UAPI. "
@@ -154,14 +161,11 @@ def export(top):
         require(any(line.endswith(" " + symbol) for line in text.splitlines()),
                 f"Expected integrated symbol missing: {symbol}")
     require(b"v3.0.0-1439545f@main" in image, "Pinned Nova version string missing")
-    marker = b"NOVA_DIAG1 sample="
-    require((marker in image) == diagnostic(), "Diagnostic marker mismatch")
+    verify_markers(image, variant())
     if diagnostic():
         symbols = {line.split()[-1] for line in text.splitlines() if line.strip()}
         require({"nova_diag_emit", "nova_diag_counts", "nova_diag_last", "nova_diag_order"}
                 <= symbols, "Diagnostic symbols missing")
-        require(b"ZYGOTE_OK" in image and b"MANAGER_FD_OK" in image and b"INFO_SENT" in image,
-                "Diagnostic event names missing")
     with tempfile.TemporaryDirectory() as temp:
         pem = Path(temp) / "cert.pem"
         run("openssl", "x509", "-inform", "DER", "-in", cert, "-out", pem)
@@ -177,7 +181,8 @@ def export(top):
         (ROOT / "config/sukisu.json", "sukisu.json"),
         (ROOT / "config/kodiak.json", "kodiak.json"),
         (top / "resolved.xml", "sources.xml"),
-        (ROOT / ("docs/diagnostic.md" if diagnostic() else "docs/sukisu-build.md"), "README.md"),
+        (ROOT / "docs" / {"original": "sukisu-build.md", "diagnostic": "diagnostic.md",
+                          "argv": "argv.md"}[variant()], "README.md"),
         (ROOT / "LICENSE", "LICENSE"),
     ]:
         shutil.copyfile(src, out / dest)
@@ -187,9 +192,8 @@ def export(top):
     for directory in ("kernel", "uapi"):
         shutil.copytree(source / directory, out / "source" / directory, symlinks=True)
     shutil.copyfile(source / "LICENSE", out / "source/LICENSE")
-    if diagnostic():
-        for path in (PATCH, DIAGNOSTIC_LOCK):
-            shutil.copyfile(path, out / path.name)
+    for path in patch_inputs(variant()):
+        shutil.copyfile(path, out / path.name)
     write_json(out / "manager.json", {
         **p["manager"],
         "url": f"https://github.com/{p['repository']}/releases/download/"
@@ -200,9 +204,9 @@ def export(top):
     (out / "integration.patch").write_bytes(patch)
     shutil.copyfile(work / "common/sukisu_defconfig", out / "sukisu_defconfig")
     write_json(out / "source-integrity.json", integration)
-    variant = "sukisu-diagnostic" if diagnostic() else "sukisu"
+    output_profile = VARIANTS[variant()]
     write_json(out / "build.json", {
-        **receipt(), **modules, "linux_release": version, "profile": variant,
+        **receipt(), **modules, "linux_release": version, "profile": output_profile,
         "nova_commit": p["commit"], "run_id": os.environ["GITHUB_RUN_ID"],
         "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
         "built_image_sha256": sha(out / "Image.lz4"), "module_signer_sha256": sha(cert),
@@ -217,12 +221,12 @@ def export(top):
     run("sha256sum", "--check", "--quiet", "SHA256SUMS", cwd=out)
     target = top / "nova-output"
     target.mkdir()
-    archive = target / f"kodiak-{profile()['os_release']}-{variant}.tar.zst"
+    archive = target / f"kodiak-{profile()['os_release']}-{output_profile}.tar.zst"
     run("tar", "--sort=name", "--mtime=@0", "--owner=0", "--group=0", "--numeric-owner",
         "--zstd", "-cf", archive, "-C", out, ".", timeout=360)
     run("zstd", "-qt", archive)
     (target / "SHA256SUMS").write_text(f"{sha(archive)}  {archive.name}\n")
-    summary(f"### Nova kernel verified\n\n{variant} based on {p['commit']}. "
+    summary(f"### Nova kernel verified\n\n{output_profile} based on {p['commit']}. "
             f"All {modules['module_signatures']} driver signatures verified. "
             "The archive includes the compiled sources and integration diff. "
             "A signed OTA and hardware tests are still required.")

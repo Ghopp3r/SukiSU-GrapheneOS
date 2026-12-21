@@ -175,6 +175,7 @@ def package(top):
         "built_image_sha256": info["built_image_sha256"],
         "module_signer_sha256": info["module_signer_sha256"],
         "diagnostic_patch_sha256": info.get("patch_sha256"),
+        "argv_patch_sha256": info.get("argv_patch_sha256"),
         "rehearsal_id": os.environ["CHECK_ID"],
         "csig_sha256": sha(Path(str(ota) + ".csig")), "vbmeta_digest": meta["digest"],
         "avb_public_sha256": sha(trust / "avb.pkmd"),

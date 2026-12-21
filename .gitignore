@@ -11,6 +11,7 @@
 !/config/
 !/config/*.json
 !/config/nova-diagnostic.patch
+!/config/nova-argv.patch
 !/docs/
 !/docs/*.md
 !/scripts/
@@ -21,4 +22,5 @@
 !/ci/
 !/ci/*.json
 !/ci/*.mjs
+!/ci/argv_test.c
 /ci/node_modules/

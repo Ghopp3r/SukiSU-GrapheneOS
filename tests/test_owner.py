@@ -48,6 +48,11 @@ class OwnerProtocolTests(unittest.TestCase):
                        "diagnostic")
         self.assertIn("diagnostic-456", ota_name(diag))
         self.assertNotIn("diagnostic", ota_name(self.ctx))
+        argv = context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64,
+                       "argv")
+        self.assertIn("argv-456", ota_name(argv))
+        with self.assertRaises(ValueError):
+            check_request(signature_request(diag, "avb", self.avb, self.trust), argv, self.trust)
         with self.assertRaises(ValueError):
             check_request(signature_request(self.ctx, "avb", self.avb, self.trust),
                           diag, self.trust)

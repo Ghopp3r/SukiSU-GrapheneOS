@@ -1,0 +1,174 @@
+--- a/kernel/core/init.c
++++ b/kernel/core/init.c
+@@ -175,6 +175,18 @@
+     [NVD_LEGACY] = "LEGACY",
+     [NVD_DENIED] = "DENIED",
+     [NVD_UNKNOWN] = "UNKNOWN",
++    [NVD_CONTEXT_SKIP] = "CONTEXT_SKIP",
++    [NVD_PATH_TAGGED] = "PATH_TAGGED",
++    [NVD_PATH_TAG_OK] = "PATH_TAG_OK",
++    [NVD_PATH_TRUNC] = "PATH_TRUNC",
++    [NVD_APP_TAGGED] = "APP_TAGGED",
++    [NVD_APP_EFAULT] = "APP_EFAULT",
++    [NVD_APP_EMPTY] = "APP_EMPTY",
++    [NVD_APP_TRUNC] = "APP_TRUNC",
++    [NVD_APP_MINOR] = "APP_MINOR",
++    [NVD_APP_MAJOR] = "APP_MAJOR",
++    [NVD_APP_MATCH_PAGED] = "APP_MATCH_PAGED",
++    [NVD_APP_MISMATCH] = "APP_MISMATCH",
+ };
+
+ static void nova_diag_emit(struct work_struct *work);
+@@ -194,9 +206,9 @@
+             used += scnprintf(row + used, sizeof(row) - used, " %s=%d/%d",
+                               nova_diag_names[j], atomic_read(&nova_diag_counts[j]),
+                               atomic_read(&nova_diag_last[j]));
+-        pr_notice("NOVA_DIAG1 sample=%u group=%d seq=%u%s\n", sample, i / 6, before, row);
+-    }
+-    pr_notice("NOVA_DIAG1 sample=%u end=%u\n", sample, (unsigned int)atomic_read(&nova_diag_order));
++        pr_notice("NOVA_DIAG2 sample=%u group=%d seq=%u%s\n", sample, i / 6, before, row);
++    }
++    pr_notice("NOVA_DIAG2 sample=%u end=%u\n", sample, (unsigned int)atomic_read(&nova_diag_order));
+     if (sample < 120)
+         schedule_delayed_work(&nova_diag_work, 30 * HZ);
+ }
+--- a/kernel/include/nova_diag.h
++++ b/kernel/include/nova_diag.h
+@@ -71,6 +71,18 @@
+     NVD_LEGACY,
+     NVD_DENIED,
+     NVD_UNKNOWN,
++    NVD_CONTEXT_SKIP,
++    NVD_PATH_TAGGED,
++    NVD_PATH_TAG_OK,
++    NVD_PATH_TRUNC,
++    NVD_APP_TAGGED,
++    NVD_APP_EFAULT,
++    NVD_APP_EMPTY,
++    NVD_APP_TRUNC,
++    NVD_APP_MINOR,
++    NVD_APP_MAJOR,
++    NVD_APP_MATCH_PAGED,
++    NVD_APP_MISMATCH,
+     NVD_TOTAL
+ };
+
+--- a/kernel/runtime/ksud_integration.c
++++ b/kernel/runtime/ksud_integration.c
+@@ -15,6 +15,8 @@
+ #include <linux/printk.h>
+ #include <linux/types.h>
+ #include <linux/uaccess.h>
++#include <linux/preempt.h>
++#include <linux/sched.h>
+ #include <linux/namei.h>
+ #include <linux/workqueue.h>
+ #include <linux/uio.h>
+@@ -130,8 +132,9 @@
+ {
+     const char __user *p;
+     int argc;
+-
+-    long diag_len;
++    long copied;
++    unsigned long min_before, maj_before;
++    bool minor, major, match;
+     bool diag_init = expected[0] == 's';
+
+     argc = count(argv, MAX_ARG_STRINGS);
+@@ -148,15 +151,44 @@
+         goto fail;
+     }
+
+-    diag_len = strncpy_from_user_nofault(buf, p, buf_len);
+-    if (diag_len <= 0) {
++    /*
++     * This runs in syscall context. After fork, the argument vector can
++     * be resident while an argument in a file mapping still needs a fault.
++     * Use one bounded copy and keep the original user pointer intact.
++     */
++    if (!diag_init && untagged_addr(p) != p)
++        nova_diag_hit(NVD_APP_TAGGED);
++    min_before = READ_ONCE(current->min_flt);
++    maj_before = READ_ONCE(current->maj_flt);
++    copied = strncpy_from_user(buf, p, buf_len);
++    minor = READ_ONCE(current->min_flt) != min_before;
++    major = READ_ONCE(current->maj_flt) != maj_before;
++    if (copied < 0) {
+         nova_diag_hit(diag_init ? NVD_INIT_COPY : NVD_APP_COPY);
++        if (!diag_init && copied == -EFAULT)
++            nova_diag_hit(NVD_APP_EFAULT);
+         goto fail;
+     }
++
++    /* strncpy_from_user excludes the NUL and returns the limit on truncation. */
++    if (!copied || (size_t)copied >= buf_len) {
++        if (!diag_init)
++            nova_diag_hit(copied ? NVD_APP_TRUNC : NVD_APP_EMPTY);
++        return false;
++    }
+     nova_diag_hit(diag_init ? NVD_INIT_READ : NVD_APP_READ);
+-
+-    buf[buf_len - 1] = '\0';
+-    return !strcmp(buf, expected);
++    match = !strcmp(buf, expected);
++    if (!diag_init) {
++        if (minor)
++            nova_diag_hit(NVD_APP_MINOR);
++        if (major)
++            nova_diag_hit(NVD_APP_MAJOR);
++        if (match && (minor || major))
++            nova_diag_hit(NVD_APP_MATCH_PAGED);
++        if (!match)
++            nova_diag_hit(NVD_APP_MISMATCH);
++    }
++    return match;
+
+ fail:
+     pr_err("check_argv failed\n");
+@@ -553,23 +585,35 @@
+     struct user_arg_ptr argv = { .ptr.native = argv_user };
+     char path[32];
+     long ret;
+-    unsigned long addr;
+-    const char __user *fn;
+-
+-    if (!filename_user)
+-        return;
+-
+-    addr = untagged_addr((unsigned long)filename_user);
+-    fn = (const char __user *)addr;
+-
++    bool tagged;
++
++    if (!filename_user || !argv_user)
++        return;
++
++    /* Only the sleepable, built-in syscall path may fault in user pages. */
++    if (unlikely(!current->mm || pagefault_disabled() || !preemptible())) {
++        nova_diag_hit(NVD_CONTEXT_SKIP);
++        return;
++    }
++
++    /* arm64 uaccess checks the range and needs the caller's original MTE tag. */
++    tagged = untagged_addr(filename_user) != filename_user;
++    if (tagged)
++        nova_diag_hit(NVD_PATH_TAGGED);
+     memset(path, 0, sizeof(path));
+-    ret = strncpy_from_user(path, fn, 32);
++    ret = strncpy_from_user(path, filename_user, sizeof(path));
+     if (ret < 0) {
+         nova_diag_hit(NVD_PATH_FAULT);
+         pr_err("Access filename failed for execve_handler_pre\n");
+         return;
+     }
+
++    if ((size_t)ret >= sizeof(path)) {
++        nova_diag_hit(NVD_PATH_TRUNC);
++        return;
++    }
++    if (tagged)
++        nova_diag_hit(NVD_PATH_TAG_OK);
+     nova_diag_hit(NVD_PATH_READ);
+     ksu_handle_execveat_ksud(path, &argv);
+ }

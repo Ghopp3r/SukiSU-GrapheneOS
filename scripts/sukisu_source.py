@@ -18,12 +18,19 @@ REPOSITORY = "https://github.com/SukiSU-Nova/SukiSU-Nova"
 FRAGMENT = "sukisu_defconfig"
 PATCH = ROOT / "config/nova-diagnostic.patch"
 DIAGNOSTIC_LOCK = ROOT / "config/diagnostic.json"
+ARGV_PATCH = ROOT / "config/nova-argv.patch"
+ARGV_LOCK = ROOT / "config/argv.json"
+VARIANTS = {"original": "sukisu", "diagnostic": "sukisu-diagnostic", "argv": "sukisu-argv"}
+
+
+def variant():
+    name = os.environ.get("NOVA_VARIANT", "original")
+    require(name in VARIANTS, "Unknown Nova variant")
+    return name
 
 
 def diagnostic():
-    variant = os.environ.get("NOVA_VARIANT", "original")
-    require(variant in ("original", "diagnostic"), "Unknown Nova variant")
-    return variant == "diagnostic"
+    return variant() != "original"
 
 
 def overlay_lock():
@@ -40,8 +47,35 @@ def effective(original, changes):
     return {**original, **{k: {"sha256": v} for k, v in changes.items()}}
 
 
+def argv_lock():
+    lock = json.loads(ARGV_LOCK.read_bytes())
+    require(lock["base_lock_sha256"] == sha(DIAGNOSTIC_LOCK)
+            and lock["patch_sha256"] == sha(ARGV_PATCH), "Argument patch inputs changed")
+    require(lock["files"].keys() == {"kernel/core/init.c", "kernel/include/nova_diag.h",
+                                    "kernel/runtime/ksud_integration.c"},
+            "Unexpected argument patch scope")
+    return lock
+
+
+def patched_files(name):
+    require(name in VARIANTS, "Unknown source profile")
+    if name == "original":
+        return {}
+    files = overlay_lock()["files"]
+    return files | argv_lock()["files"] if name == "argv" else files
+
+
+def patch_inputs(name):
+    require(name in VARIANTS, "Unknown patch profile")
+    inputs = [] if name == "original" else [PATCH, DIAGNOSTIC_LOCK]
+    if name == "argv":
+        inputs.extend([ARGV_PATCH, ARGV_LOCK])
+    return inputs
+
+
 def instrument(source, original):
     """Apply only the pinned delta and prove the reverse restores every original byte."""
+    require(diagnostic(), "The original profile cannot apply a patch")
     names = overlay_lock()["files"]
     added = "kernel/include/nova_diag.h"
     require(names.keys() - original.keys() == {added}, "Unexpected new diagnostic files")
@@ -56,12 +90,20 @@ def instrument(source, original):
         run(*args, PATCH, cwd=stage)
         result = {f.relative_to(stage).as_posix(): sha(f) for f in stage.rglob("*") if f.is_file()}
         require(result == names, "Diagnostic source delta differs from review")
-        for name in names:
+        final = patched_files(variant())
+        if variant() == "argv":
+            run(*args, "--check", ARGV_PATCH, cwd=stage)
+            run(*args, ARGV_PATCH, cwd=stage)
+            verify_source(stage, effective({}, final))
+        for name in final:
             shutil.copyfile(stage / name, source / name)
+        if variant() == "argv":
+            run(*args, "--reverse", ARGV_PATCH, cwd=stage)
+            verify_source(stage, effective({}, names))
         run("git", "-c", "core.autocrlf=false", "apply", "--reverse", PATCH, cwd=stage)
         require(not (stage / added).exists(), "Reverse patch left a header")
         verify_source(stage, {k: original[k] for k in names if k != added})
-    return names
+    return final
 
 
 def pins():
@@ -214,7 +256,7 @@ def verify(top):
     work = top / "kernel"
     original = json.loads((top / "nova-source.json").read_bytes())
     require(data["source"] == original, "Source inventory changed")
-    changes = overlay_lock()["files"] if diagnostic() else {}
+    changes = patched_files(variant())
     require(data["diagnostic_files"] == changes, "Wrong diagnostic variant")
     verify_source(top / "nova-original", original)
     verify_source(work / "SukiSU", effective(original, changes))

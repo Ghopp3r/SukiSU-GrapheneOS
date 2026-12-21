@@ -1,0 +1,9 @@
+{
+  "base_lock_sha256": "b0a9cf7799cc391ef5d76052a8ce48bcc4c663216e9defab18bde8497068d009",
+  "patch_sha256": "17d0516bc11724015046d2f8bb1e7f82871aa35c33566ff39b9f4e420a2952ce",
+  "files": {
+    "kernel/core/init.c": "774e0d94d49deedfc7662c7ab3fc60736f1982d84e26c7312b1212d42b4aa3b7",
+    "kernel/include/nova_diag.h": "eba8608083308691524af218b09d952c45ccb2a7fb48dc58112655010d609ee8",
+    "kernel/runtime/ksud_integration.c": "1a136ec3180e37c4bb9a93d736ee86112d61966237f79ef4322c92da3df83c97"
+  }
+}

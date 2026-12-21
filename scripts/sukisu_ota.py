@@ -23,12 +23,17 @@ from ota_metadata import inspect_ota
 from ota_trial import run_trial
 from package import DEVICE_FILES
 from review_sukisu import content, verify_original
-from sukisu_source import diagnostic, overlay_lock, pins
+from sukisu_source import VARIANTS, argv_lock, diagnostic, overlay_lock, pins, variant
+from diagnose_nova import verify_markers
 from sukisu_verify import compare_config, read_config, verify_drivers
 
 
 def bundle_profile():
-    return "sukisu-diagnostic" if diagnostic() else "sukisu"
+    return VARIANTS[variant()]
+
+
+def selected_content(archive):
+    return content(archive, diagnostic=variant() == "diagnostic", argv=variant() == "argv")
 
 
 def download(top, run_id):
@@ -64,7 +69,7 @@ def download(top, run_id):
         "--signer-workflow", CI_REPO + "/.github/workflows/sukisu.yml",
         "--source-digest", record["head_sha"], "--source-ref", "refs/heads/main",
         "--deny-self-hosted-runners")
-    info = json.loads(content(archive, diagnostic=diagnostic())["build.json"])
+    info = json.loads(selected_content(archive)["build.json"])
     require(info["run_id"] == run_id and info["commit"] == record["head_sha"]
             and info["run_attempt"] == str(record["run_attempt"]), "Wrong build identity")
     return archive
@@ -72,7 +77,8 @@ def download(top, run_id):
 
 def request(archive):
     return {
-        "variant": "diagnostic" if diagnostic() else "original",
+        "variant": variant(),
+        "argv_patch_sha256": argv_lock()["patch_sha256"] if variant() == "argv" else None,
         "patch_sha256": overlay_lock()["patch_sha256"] if diagnostic() else None,
         "repository_commit": os.environ["GITHUB_SHA"],
         "nova_build_id": os.environ["NOVA_BUILD_ID"], "nova_bundle_sha256": sha(archive),
@@ -93,7 +99,7 @@ def select(top):
 
 
 def inspect_bundle(archive, dest, original, source_zip):
-    files = content(archive, diagnostic=diagnostic())
+    files = selected_content(archive)
     entries = verify_original(files, source_zip)
     info = json.loads(files["build.json"])
     dest.mkdir()
@@ -106,11 +112,7 @@ def inspect_bundle(archive, dest, original, source_zip):
         if name != "Image.lz4":
             require(files[name] == (original / name).read_bytes(), f"Board file changed: {name}")
     image = read_image(dest / "Image.lz4")
-    require((b"NOVA_DIAG1 sample=" in image) == diagnostic(), "Wrong image variant")
-    if diagnostic():
-        from diagnose_nova import labels
-        require(all(key.encode() + b"\0" in image for key in labels()),
-                "Missing Nova diagnostics")
+    verify_markers(image, variant())
     version, cfg = read_config(image)
     require(version == info["linux_release"] and cfg.encode() == files["kernel.config"],
             "Kernel report differs from the embedded configuration")

@@ -47,7 +47,7 @@ def public_trust(data):
 
 
 def context(commit, run_id, attempt, nonce, mode, trust, build_id, bundle_sha, variant="original"):
-    require(variant in ("original", "diagnostic"), "Unknown signing variant")
+    require(variant in ("original", "diagnostic", "argv"), "Unknown signing variant")
     require(re.fullmatch(COMMIT, commit) and re.fullmatch(r"[0-9a-f]{32}", nonce),
             "Invalid signing session")
     require(run_id.isdigit() and attempt == "1" and build_id.isdigit(),
@@ -117,8 +117,8 @@ def check_response(reply, request):
 
 def ota_name(ctx):
     ending = "mldsa65" if ctx["mode"] == "owner" else "test-only"
-    if ctx["variant"] == "diagnostic":
-        ending = f"diagnostic-{ctx['build_id']}-{ending}"
+    if ctx["variant"] in ("diagnostic", "argv"):
+        ending = f"{ctx['variant']}-{ctx['build_id']}-{ending}"
     return f"kodiak-{ctx['release']}-sukisu-nova-35001-{ending}.zip"
 
 
