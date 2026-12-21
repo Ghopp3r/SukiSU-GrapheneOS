@@ -2,6 +2,8 @@
 
 [Home](../README.md) · [Build Nova](sukisu-build.md) · [SukiSU OTA compatibility](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/sukisu_ota.yml) · [Shared OTA checks](ota.md)
 
+The [2026121600 Nova rehearsal](sukisu-2026121600.md) passed. Its report records the archive identity, checks performed, partition sizes and limits of the result.
+
 This workflow takes an existing, successful Nova build. It checks the original driver source, kernel configuration, board files and every module signature against the pinned inputs. It then checks the complete official OTA for the same release. It never recompiles the kernel.
 
 ## Inspect before packaging

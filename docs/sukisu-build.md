@@ -2,6 +2,8 @@
 
 [Home](../README.md) · [Workflow](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/sukisu.yml) · [Pinned inputs](../config/sukisu.json)
 
+**Verified result:** [2026121600 build and OTA report](sukisu-2026121600.md). The original driver compiled and the disposable Custota rehearsal passed. Owner signing and hardware testing remain separate.
+
 This variant integrates the original Nova driver into the tested GrapheneOS spacecraft kernel. It uses upstream commit `1439545f12bf`, the revision identified for Linux 6.18 by the author of [msg-GrapheneOS](https://github.com/mgiganto/msg-GrapheneOS/releases/tag/2026120600). The original Manager 3.0.0 is verified against both its release digest and the signing certificate expected by that driver.
 
 The source archive is copied intact. Every upstream file and link is checked before and after the build. No SUSFS kernel patches are added. The KPM option stays off, as it does by default in the selected upstream revision. Other original driver components remain present.
