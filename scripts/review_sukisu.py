@@ -14,7 +14,7 @@ from pathlib import Path, PurePosixPath
 from common import CI_REPO, COMMIT, ROOT, profile, require, run, sha
 from kernel import split_module, verify_module
 from package import DEVICE_FILES
-from sukisu_source import pins
+from sukisu_source import DIAGNOSTIC_LOCK, PATCH, effective, overlay_lock, pins
 from sukisu_verify import read_config
 
 MAX_FILE = 128 * 1024 ** 2
@@ -38,7 +38,7 @@ def verify_original(files, archive):
     return len(source)
 
 
-def content(archive):
+def content(archive, *, diagnostic=False):
     files = {}
     links = {}
     total = 0
@@ -77,10 +77,13 @@ def content(archive):
              "README.md", "module-signer.x509", "kodiak.json", "sukisu.json", "sources.xml",
              "manager.json", "integration.patch", "sukisu_defconfig", "source-integrity.json"}
     modules = {n for n in files if re.fullmatch(r"modules/[A-Za-z0-9._+-]+\.ko", n)}
+    if diagnostic:
+        fixed.update({PATCH.name, DIAGNOSTIC_LOCK.name})
     sources = {n for n in files if n.startswith("source/")}
     require(files.keys() == fixed | modules | sources, "Unexpected bundle contents")
     info = json.loads(files["build.json"])
-    require(info["profile"] == "sukisu" and info["source_files_unchanged"] is True
+    variant = "sukisu-diagnostic" if diagnostic else "sukisu"
+    require(info["profile"] == variant and info["source_files_unchanged"] is (not diagnostic)
             and info["no_susfs"] is True and info["no_kpm"] is True
             and info["flashable"] is False and info["hardware_tested"] is False,
             "Unexpected build profile")
@@ -95,6 +98,14 @@ def content(archive):
             and integrity["source_zip_sha256"] == pin["source_sha256"],
             "Unexpected source identity")
     source = integrity["source"]
+    if diagnostic:
+        lock = overlay_lock()
+        require(files[PATCH.name] == PATCH.read_bytes()
+                and files[DIAGNOSTIC_LOCK.name] == DIAGNOSTIC_LOCK.read_bytes()
+                and info["patch_sha256"] == lock["patch_sha256"]
+                and info["overlay_lock"] == sha(DIAGNOSTIC_LOCK)
+                and integrity["diagnostic_files"] == lock["files"], "Unexpected diagnostic patch")
+        source = effective(source, lock["files"])
     selected = {k for k in source if k.startswith(("kernel/", "uapi/")) or k == "LICENSE"}
     actual_src = {n.removeprefix("source/") for n in files.keys() | links.keys()
                   if n.startswith("source/")}
@@ -114,22 +125,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--diagnostic", action="store_true", help="Require the diagnostic build")
     parser.add_argument("--source-zip", required=True, type=Path,
                         help="Original upstream ZIP selected by config/sukisu.json")
     args = parser.parse_args()
     require(re.fullmatch(COMMIT, args.commit), "Use a full reviewed Git commit")
-    archive, = args.directory.glob("kodiak-*-sukisu.tar.zst")
+    profile_name = "sukisu-diagnostic" if args.diagnostic else "sukisu"
+    archive, = args.directory.glob(f"kodiak-*-{profile_name}.tar.zst")
     require((archive.parent / "SHA256SUMS").read_text().strip()
             == f"{sha(archive)}  {archive.name}", "Archive hash mismatch")
     run("gh", "attestation", "verify", archive.resolve(), "--repo", CI_REPO,
         "--signer-workflow", CI_REPO + "/.github/workflows/sukisu.yml",
         "--source-digest", args.commit, "--source-ref", "refs/heads/main",
         "--deny-self-hosted-runners")
-    files = content(archive)
+    files = content(archive, diagnostic=args.diagnostic)
     count = verify_original(files, args.source_zip)
     info = json.loads(files["build.json"])
-    require(info["commit"] == args.commit and info["profile"] == "sukisu"
-            and info["source_files_unchanged"] and info["no_susfs"], "Unexpected build result")
+    require(info["commit"] == args.commit, "Wrong source commit")
     with tempfile.TemporaryDirectory() as name:
         temp = Path(name)
         image = temp / "Image.lz4"
@@ -137,6 +149,8 @@ def main():
         from kernel import read_image, modinfo
         raw = read_image(image)
         version, cfg = read_config(raw)
+        require((b"NOVA_DIAG1 sample=" in raw) == args.diagnostic, "Diagnostic marker mismatch")
+        require(version == info["linux_release"], "Kernel version mismatch")
         require(cfg.encode() == files["kernel.config"], "Configuration mismatch")
         cert = files["module-signer.x509"]
         require(cert in raw, "Module certificate missing from kernel")

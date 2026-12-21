@@ -1,0 +1,18 @@
+{
+  "source_sha256": "8c69e06c89af239156b405294bb0f1c8dea07ae6da3f5655102788e10731f084",
+  "patch_sha256": "f2f3f43832e80cf6a194e2cbbe815fe558d8a71ce3001a76184473c9a7f2683b",
+  "files": {
+    "kernel/core/init.c": "c8967b6b0ba64e089c3bdc4ffdc18bd16cf376541d5e664a76025209bdd35d23",
+    "kernel/hook/setuid_hook.c": "4596b700df1587443c5b228c0a5bb7c655cf6be15b5cde516717190ef35dd104",
+    "kernel/hook/syscall_event_bridge.c": "e2740275c51acc4dabe2f0447b06017e4433ee91a48b1dfc6b0663ae4f33bf52",
+    "kernel/hook/syscall_hook_manager.c": "6741f44470fdcd26cf74c97a94ab1d638dc22dbe934a14e2a20a372b91495178",
+    "kernel/include/nova_diag.h": "b170dc112d73fc927cafbfff844b0303af2fdaae2e9f473ffade3dfd593c72d1",
+    "kernel/manager/apk_sign.c": "5e3812c7502b90d9948806db5c012598eeaa7f00697f086388c338484d980712",
+    "kernel/manager/pkg_observer.c": "5acdf989110e78777ea4ea4ffecc2adb71433709126bb2a02053f31fbe81d0a8",
+    "kernel/manager/throne_tracker.c": "441e7b48019206aa85d81ae4bd37fecc3edd0da5a8009f661f501cd592fcc878",
+    "kernel/runtime/boot_event.c": "87c33e13bba66af6484f643737a76fd79e470153c4a596e199918364b556ff29",
+    "kernel/runtime/ksud_integration.c": "0a90a4080476c7fff88150ce96b555741168dc378a5be86e85f0c216759d106f",
+    "kernel/supercall/dispatch.c": "6e8a78d10fe8f8d9ce5827282f52d66385b31618da6b4a64e975521ad9d6b346",
+    "kernel/supercall/supercall.c": "bb9f2ecb4b4d059fc5c474ad3f096ddf4703a1a1f2286ce095ef9919ee3d1237"
+  }
+}

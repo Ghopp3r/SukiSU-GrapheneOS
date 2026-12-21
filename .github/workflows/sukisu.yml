@@ -1,9 +1,14 @@
 name: SukiSU build
-run-name: ${{ inputs.check_id == '' && 'Inspect original Nova integration' || 'Build original Nova from reviewed inputs' }}
+run-name: ${{ inputs.check_id == '' && 'Inspect' || 'Build' }} Nova (${{ inputs.variant }})
 
 on:
   workflow_dispatch:
     inputs:
+      variant:
+        description: Original driver or passive diagnostic counters
+        type: choice
+        default: original
+        options: [original, diagnostic]
       check_id:
         description: Leave empty to inspect. Enter a successful Nova preflight ID to compile
         required: false
@@ -32,6 +37,7 @@ jobs:
       actions: read
     env:
       NOVA_CHECK_ID: ${{ inputs.check_id }}
+      NOVA_VARIANT: ${{ inputs.variant }}
     outputs:
       name: ${{ steps.name.outputs.name }}
     steps:
@@ -75,7 +81,12 @@ jobs:
       - name: Name the output
         if: inputs.check_id != ''
         id: name
-        run: echo "name=kodiak-sukisu-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+        run: |
+          profile=sukisu
+          if [[ "$NOVA_VARIANT" == diagnostic ]]; then
+            profile=sukisu-diagnostic
+          fi
+          echo "name=kodiak-${profile}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - name: Upload verified bundle
         if: inputs.check_id != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

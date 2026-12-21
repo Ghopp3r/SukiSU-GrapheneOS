@@ -1,0 +1,646 @@
+--- a/kernel/core/init.c
++++ b/kernel/core/init.c
+@@ -6,4 +6,6 @@
+ #include <linux/sched.h>
+ #include <linux/workqueue.h>
++#include <linux/jiffies.h>
++#include <linux/kernel.h>
+ #include <linux/moduleparam.h>
+
+@@ -12,4 +14,5 @@
+ #include "policy/feature.h"
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+ #include "manager/manager_observer.h"
+ #include "manager/throne_tracker.h"
+@@ -101,4 +104,107 @@
+ module_param(spoof_version, charp, 0);
+
++/* Aggregate diagnostics, bounded to 120 deferrable samples per boot. */
++atomic_t nova_diag_counts[NVD_TOTAL];
++atomic_t nova_diag_last[NVD_TOTAL];
++atomic_t nova_diag_order = ATOMIC_INIT(0);
++
++static const char *const nova_diag_names[NVD_TOTAL] = {
++    [NVD_START] = "START",
++    [NVD_CRED_FAIL] = "CRED_FAIL",
++    [NVD_INODE_FAIL] = "INODE_FAIL",
++    [NVD_BUILTIN_READY] = "BUILTIN_READY",
++    [NVD_TRACE_FAIL] = "TRACE_FAIL",
++    [NVD_TRACE_OK] = "TRACE_OK",
++    [NVD_INIT_COUNT] = "INIT_COUNT",
++    [NVD_APP_COUNT] = "APP_COUNT",
++    [NVD_INIT_SHORT] = "INIT_SHORT",
++    [NVD_APP_SHORT] = "APP_SHORT",
++    [NVD_INIT_PTR] = "INIT_PTR",
++    [NVD_APP_PTR] = "APP_PTR",
++    [NVD_INIT_COPY] = "INIT_COPY",
++    [NVD_APP_COPY] = "APP_COPY",
++    [NVD_INIT_READ] = "INIT_READ",
++    [NVD_APP_READ] = "APP_READ",
++    [NVD_INIT_SEEN] = "INIT_SEEN",
++    [NVD_INIT_OK] = "INIT_OK",
++    [NVD_APP_SEEN] = "APP_SEEN",
++    [NVD_ZYGOTE_OK] = "ZYGOTE_OK",
++    [NVD_PATH_FAULT] = "PATH_FAULT",
++    [NVD_PATH_READ] = "PATH_READ",
++    [NVD_POST_FS] = "POST_FS",
++    [NVD_BOOT_COMPLETE] = "BOOT_COMPLETE",
++    [NVD_RESCAN] = "RESCAN",
++    [NVD_DEFER_FAIL] = "DEFER_FAIL",
++    [NVD_LIST_CHANGE] = "LIST_CHANGE",
++    [NVD_GROUP_FAIL] = "GROUP_FAIL",
++    [NVD_WATCH_FAIL] = "WATCH_FAIL",
++    [NVD_WATCH_OK] = "WATCH_OK",
++    [NVD_MANAGER_SET] = "MANAGER_SET",
++    [NVD_DIR_FAIL] = "DIR_FAIL",
++    [NVD_APK_ACCEPT] = "APK_ACCEPT",
++    [NVD_APK_REJECT] = "APK_REJECT",
++    [NVD_LIST_OPEN_FAIL] = "LIST_OPEN_FAIL",
++    [NVD_LIST_READ_FAIL] = "LIST_READ_FAIL",
++    [NVD_LIST_EMPTY] = "LIST_EMPTY",
++    [NVD_LIST_PARSE_FAIL] = "LIST_PARSE_FAIL",
++    [NVD_PACKAGE_FOUND] = "PACKAGE_FOUND",
++    [NVD_UID_SKIP] = "UID_SKIP",
++    [NVD_CACHED_SKIP] = "CACHED_SKIP",
++    [NVD_APK_SEARCH] = "APK_SEARCH",
++    [NVD_CERT_SIZE_OK] = "CERT_SIZE_OK",
++    [NVD_HASH_FAIL] = "HASH_FAIL",
++    [NVD_HASH_READY] = "HASH_READY",
++    [NVD_APK_OPEN_FAIL] = "APK_OPEN_FAIL",
++    [NVD_V2_FOUND] = "V2_FOUND",
++    [NVD_MANAGER_MATCH] = "MANAGER_MATCH",
++    [NVD_MANAGER_FD_FAIL] = "MANAGER_FD_FAIL",
++    [NVD_MANAGER_FD_OK] = "MANAGER_FD_OK",
++    [NVD_UID_EVENT] = "UID_EVENT",
++    [NVD_RELEASE_IN_EXEC] = "RELEASE_IN_EXEC",
++    [NVD_RELEASE_OTHER] = "RELEASE_OTHER",
++    [NVD_FD_ALLOC_FAIL] = "FD_ALLOC_FAIL",
++    [NVD_FD_FILE_FAIL] = "FD_FILE_FAIL",
++    [NVD_FD_CREATED] = "FD_CREATED",
++    [NVD_FALLBACK] = "FALLBACK",
++    [NVD_PROBE_FAIL] = "PROBE_FAIL",
++    [NVD_PROBE_OK] = "PROBE_OK",
++    [NVD_INFO_MANAGER] = "INFO_MANAGER",
++    [NVD_INFO] = "INFO",
++    [NVD_INFO_FAULT] = "INFO_FAULT",
++    [NVD_INFO_SENT] = "INFO_SENT",
++    [NVD_LEGACY] = "LEGACY",
++    [NVD_DENIED] = "DENIED",
++    [NVD_UNKNOWN] = "UNKNOWN",
++};
++
++static void nova_diag_emit(struct work_struct *work);
++static DECLARE_DEFERRABLE_WORK(nova_diag_work, nova_diag_emit);
++
++static void nova_diag_emit(struct work_struct *work)
++{
++    static unsigned int sample;
++    unsigned int before = atomic_read(&nova_diag_order);
++    char row[320];
++    int i, j, used;
++
++    ++sample;
++    for (i = 0; i < NVD_TOTAL; i += 6) {
++        used = 0;
++        for (j = i; j < NVD_TOTAL && j < i + 6; ++j)
++            used += scnprintf(row + used, sizeof(row) - used, " %s=%d/%d",
++                              nova_diag_names[j], atomic_read(&nova_diag_counts[j]),
++                              atomic_read(&nova_diag_last[j]));
++        pr_notice("NOVA_DIAG1 sample=%u group=%d seq=%u%s\n", sample, i / 6, before, row);
++    }
++    pr_notice("NOVA_DIAG1 sample=%u end=%u\n", sample, (unsigned int)atomic_read(&nova_diag_order));
++    if (sample < 120)
++        schedule_delayed_work(&nova_diag_work, 30 * HZ);
++}
++
++static void __init nova_diag_start(void)
++{
++    schedule_delayed_work(&nova_diag_work, 10 * HZ);
++}
++
+ int __init kernelsu_init(void)
+ {
+@@ -141,6 +247,9 @@
+     }
+
++    nova_diag_start();
++    nova_diag_hit(NVD_START);
+     ksu_cred = prepare_creds();
+     if (!ksu_cred) {
++        nova_diag_hit(NVD_CRED_FAIL);
+         pr_err("prepare cred failed!\n");
+         return -ENOSYS;
+@@ -152,4 +261,5 @@
+     ret = ksu_selinux_inode_init();
+     if (ret) {
++        nova_diag_hit(NVD_INODE_FAIL);
+         put_cred(ksu_cred);
+         ksu_cred = NULL;
+@@ -197,4 +307,5 @@
+         ksu_observer_init();
+         ksu_file_wrapper_init();
++        nova_diag_hit(NVD_BUILTIN_READY);
+
+         ksu_boot_completed = true;
+@@ -222,4 +333,5 @@
+
+         ksu_file_wrapper_init();
++        nova_diag_hit(NVD_BUILTIN_READY);
+     }
+
+--- a/kernel/hook/setuid_hook.c
++++ b/kernel/hook/setuid_hook.c
+@@ -16,4 +16,5 @@
+ #include "hook/setuid_hook.h"
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+ #include "manager/manager_identity.h"
+ #include "infra/seccomp_cache.h"
+@@ -33,5 +34,9 @@
+         spin_unlock_irq(&current->sighand->siglock);
+
+-        ksu_install_fd();
++        nova_diag_hit(NVD_MANAGER_MATCH);
++        if (ksu_install_fd() < 0)
++            nova_diag_hit(NVD_MANAGER_FD_FAIL);
++        else
++            nova_diag_hit(NVD_MANAGER_FD_OK);
+         return 0;
+     }
+--- a/kernel/hook/syscall_event_bridge.c
++++ b/kernel/hook/syscall_event_bridge.c
+@@ -11,4 +11,5 @@
+ #include "arch.h"
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+ #include "hook/tp_marker.h"
+ #include "feature/sucompat.h"
+@@ -139,4 +140,5 @@
+         return ret;
+
++    nova_diag_hit(NVD_UID_EVENT);
+     ksu_handle_setresuid(old_uid, current_uid().val);
+     return ret;
+--- a/kernel/hook/syscall_hook_manager.c
++++ b/kernel/hook/syscall_hook_manager.c
+@@ -14,4 +14,5 @@
+ #include "arch.h"
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+ #include "hook/syscall_hook_manager.h"
+ #include "hook/tp_marker.h"
+@@ -149,6 +150,8 @@
+ #endif
+     if (ret) {
++        nova_diag_hit(NVD_TRACE_FAIL);
+         pr_err("hook_manager: failed to register sys_enter tracepoint: %d\n", ret);
+     } else {
++        nova_diag_hit(NVD_TRACE_OK);
+         pr_info("hook_manager: sys_enter tracepoint registered\n");
+     }
+--- /dev/null
++++ b/kernel/include/nova_diag.h
+@@ -0,0 +1,87 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++#ifndef NOVA_DIAGNOSTICS_H
++#define NOVA_DIAGNOSTICS_H
++
++#include <linux/atomic.h>
++
++enum nova_diag_event {
++    NVD_START,
++    NVD_CRED_FAIL,
++    NVD_INODE_FAIL,
++    NVD_BUILTIN_READY,
++    NVD_TRACE_FAIL,
++    NVD_TRACE_OK,
++    NVD_INIT_COUNT,
++    NVD_APP_COUNT,
++    NVD_INIT_SHORT,
++    NVD_APP_SHORT,
++    NVD_INIT_PTR,
++    NVD_APP_PTR,
++    NVD_INIT_COPY,
++    NVD_APP_COPY,
++    NVD_INIT_READ,
++    NVD_APP_READ,
++    NVD_INIT_SEEN,
++    NVD_INIT_OK,
++    NVD_APP_SEEN,
++    NVD_ZYGOTE_OK,
++    NVD_PATH_FAULT,
++    NVD_PATH_READ,
++    NVD_POST_FS,
++    NVD_BOOT_COMPLETE,
++    NVD_RESCAN,
++    NVD_DEFER_FAIL,
++    NVD_LIST_CHANGE,
++    NVD_GROUP_FAIL,
++    NVD_WATCH_FAIL,
++    NVD_WATCH_OK,
++    NVD_MANAGER_SET,
++    NVD_DIR_FAIL,
++    NVD_APK_ACCEPT,
++    NVD_APK_REJECT,
++    NVD_LIST_OPEN_FAIL,
++    NVD_LIST_READ_FAIL,
++    NVD_LIST_EMPTY,
++    NVD_LIST_PARSE_FAIL,
++    NVD_PACKAGE_FOUND,
++    NVD_UID_SKIP,
++    NVD_CACHED_SKIP,
++    NVD_APK_SEARCH,
++    NVD_CERT_SIZE_OK,
++    NVD_HASH_FAIL,
++    NVD_HASH_READY,
++    NVD_APK_OPEN_FAIL,
++    NVD_V2_FOUND,
++    NVD_MANAGER_MATCH,
++    NVD_MANAGER_FD_FAIL,
++    NVD_MANAGER_FD_OK,
++    NVD_UID_EVENT,
++    NVD_RELEASE_IN_EXEC,
++    NVD_RELEASE_OTHER,
++    NVD_FD_ALLOC_FAIL,
++    NVD_FD_FILE_FAIL,
++    NVD_FD_CREATED,
++    NVD_FALLBACK,
++    NVD_PROBE_FAIL,
++    NVD_PROBE_OK,
++    NVD_INFO_MANAGER,
++    NVD_INFO,
++    NVD_INFO_FAULT,
++    NVD_INFO_SENT,
++    NVD_LEGACY,
++    NVD_DENIED,
++    NVD_UNKNOWN,
++    NVD_TOTAL
++};
++
++extern atomic_t nova_diag_counts[NVD_TOTAL];
++extern atomic_t nova_diag_last[NVD_TOTAL];
++extern atomic_t nova_diag_order;
++
++static inline void nova_diag_hit(enum nova_diag_event id)
++{
++    atomic_inc(&nova_diag_counts[id]);
++    atomic_set(&nova_diag_last[id], atomic_inc_return(&nova_diag_order));
++}
++
++#endif
+--- a/kernel/manager/apk_sign.c
++++ b/kernel/manager/apk_sign.c
+@@ -25,4 +25,5 @@
+ #include "uapi/app_profile.h"
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+
+ struct sdesc {
+@@ -127,4 +128,5 @@
+     }
+
++    nova_diag_hit(NVD_CERT_SIZE_OK);
+     char cert[CERT_MAX_LENGTH];
+     if (!read_exact(fp, cert, certificate_size, pos, certificates_end))
+@@ -133,4 +135,5 @@
+     unsigned char digest[SHA256_DIGEST_SIZE];
+     if (ksu_sha256(cert, certificate_size, digest)) {
++        nova_diag_hit(NVD_HASH_FAIL);
+         pr_info("sha256 error\n");
+         return false;
+@@ -141,4 +144,5 @@
+
+     bin2hex(hash_str, digest, SHA256_DIGEST_SIZE);
++    nova_diag_hit(NVD_HASH_READY);
+     pr_info("sha256: %s, expected: %s\n", hash_str, expected_sha256);
+     return strcmp(expected_sha256, hash_str) == 0;
+@@ -160,4 +164,5 @@
+     struct file *fp = ksu_filp_open_nonotify(path, O_RDONLY | O_NOATIME);
+     if (IS_ERR(fp)) {
++        nova_diag_hit(NVD_APK_OPEN_FAIL);
+         pr_err("open %s error.\n", path);
+         return false;
+@@ -248,4 +253,5 @@
+
+         if (id == 0x7109871au) {
++            nova_diag_hit(NVD_V2_FOUND);
+             v2_signing_blocks++;
+             v2_signing_valid = check_block(fp, &pos, pair_end, expected_size, expected_sha256);
+--- a/kernel/manager/pkg_observer.c
++++ b/kernel/manager/pkg_observer.c
+@@ -10,4 +10,5 @@
+ #include <linux/version.h>
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+ #include "manager/throne_tracker.h"
+
+@@ -35,4 +36,5 @@
+     if (current->flags & PF_EXITING)
+         return;
++    nova_diag_hit(NVD_RESCAN);
+     track_throne(false);
+ }
+@@ -60,4 +62,5 @@
+     kfree(cb);
+ skipped:
++    nova_diag_hit(NVD_DEFER_FAIL);
+     pr_warn("defer track_throne failed, skipping scan\n");
+ }
+@@ -72,4 +75,5 @@
+     if (file_name->len == 13 && !memcmp(file_name->name, "packages.list", 13)) {
+         pr_info("packages.list detected: %d\n", mask);
++        nova_diag_hit(NVD_LIST_CHANGE);
+         ksu_defer_track_throne();
+     }
+@@ -150,8 +154,11 @@
+     g = fsnotify_alloc_group(&ksu_ops);
+ #endif
+-    if (IS_ERR(g))
++    if (IS_ERR(g)) {
++        nova_diag_hit(NVD_GROUP_FAIL);
+         return PTR_ERR(g);
++    }
+
+     ret = watch_one_dir(&g_watch);
++    nova_diag_hit(ret ? NVD_WATCH_FAIL : NVD_WATCH_OK);
+     pr_info("observer init done\n");
+     return 0;
+--- a/kernel/manager/throne_tracker.c
++++ b/kernel/manager/throne_tracker.c
+@@ -14,4 +14,5 @@
+ #include "manager/apk_sign.h"
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+ #include "manager/manager_identity.h"
+ #include "manager/throne_tracker.h"
+@@ -37,4 +38,5 @@
+             pr_info("Crowning manager: uid=%d\n", np->uid);
+             ksu_set_manager_appid(np->uid);
++            nova_diag_hit(NVD_MANAGER_SET);
+             break;
+         }
+@@ -161,4 +163,5 @@
+             struct file *file = ksu_filp_open_nonotify(pos->dirpath, O_RDONLY | O_NOFOLLOW | O_NOATIME | O_DIRECTORY);
+             if (IS_ERR(file)) {
++                nova_diag_hit(NVD_DIR_FAIL);
+                 pr_err("Failed to open directory: %s, err: %ld\n", pos->dirpath, PTR_ERR(file));
+                 goto skip_iterate;
+@@ -193,4 +196,5 @@
+
+             bool is_manager = is_manager_apk(candidate_path);
++            nova_diag_hit(is_manager ? NVD_APK_ACCEPT : NVD_APK_REJECT);
+             pr_info("Found manager base.apk at path: %s, is_manager: %d\n", candidate_path, is_manager);
+
+@@ -230,4 +234,5 @@
+     struct file *fp = filp_open(SYSTEM_PACKAGES_LIST_PATH, O_RDONLY, 0);
+     if (IS_ERR(fp)) {
++        nova_diag_hit(NVD_LIST_OPEN_FAIL);
+         pr_err("%s: open " SYSTEM_PACKAGES_LIST_PATH " failed: %ld\n", __func__, PTR_ERR(fp));
+         goto out_revert_cred;
+@@ -243,6 +248,9 @@
+     for (;;) {
+         ssize_t count = kernel_read(fp, &chr, sizeof(chr), &pos);
+-        if (count != sizeof(chr))
+-            break;
++        if (count != sizeof(chr)) {
++            if (count < 0)
++                nova_diag_hit(NVD_LIST_READ_FAIL);
++            break;
++        }
+         if (chr != '\n')
+             continue;
+@@ -266,4 +274,5 @@
+         if (!uid || !package) {
+             kfree(data);
++            nova_diag_hit(NVD_LIST_EMPTY);
+             pr_err("update_uid: package or uid is NULL!\n");
+             break;
+@@ -273,4 +282,5 @@
+         if (kstrtou32(uid, 10, &res)) {
+             kfree(data);
++            nova_diag_hit(NVD_LIST_PARSE_FAIL);
+             pr_err("update_uid: uid parse err\n");
+             break;
+@@ -296,4 +306,5 @@
+     list_for_each_entry (np, &uid_list, list) {
+         if (strcmp(np->package, KSU_PACKAGE_NAME) == 0) {
++            nova_diag_hit(NVD_PACKAGE_FOUND);
+             manager_package_uid = np->uid;
+             break;
+@@ -344,4 +355,5 @@
+         } else {
+             // uid unchanged, skip
++            nova_diag_hit(NVD_UID_SKIP);
+             pr_info("manager uid unchanged, skip search!\n");
+         }
+@@ -355,4 +367,5 @@
+             if (ret == 0) {
+                 // skip search
++                nova_diag_hit(NVD_CACHED_SKIP);
+                 pr_info("manager apk path unchanged, skip search!\n");
+                 path_put(&p);
+@@ -363,4 +376,5 @@
+         }
+         pr_info("Searching manager " KSU_PACKAGE_NAME "...\n");
++        nova_diag_hit(NVD_APK_SEARCH);
+         search_manager("/data/app", 2, &uid_list);
+         pr_info("Search manager finished\n");
+--- a/kernel/runtime/boot_event.c
++++ b/kernel/runtime/boot_event.c
+@@ -9,4 +9,5 @@
+ #include "policy/feature.h"
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+ #include "runtime/ksud_boot.h"
+ #include "runtime/ksud.h"
+@@ -32,4 +33,5 @@
+     ksu_load_allow_list();
+     ksu_dynamic_manager_load();
++    nova_diag_hit(NVD_POST_FS);
+     ksu_observer_init();
+     // Sanity check for safe mode only needs early-boot input samples.
+@@ -71,4 +73,5 @@
+ void on_boot_completed(void)
+ {
++    nova_diag_hit(NVD_BOOT_COMPLETE);
+     ksu_boot_completed = true;
+     pr_info("on_boot_completed!\n");
+--- a/kernel/runtime/ksud_integration.c
++++ b/kernel/runtime/ksud_integration.c
+@@ -23,4 +23,5 @@
+ #include "arch.h"
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+ #include "ksu.h"
+ #include "runtime/ksud.h"
+@@ -131,14 +132,27 @@
+     int argc;
+
++    long diag_len;
++    bool diag_init = expected[0] == 's';
++
+     argc = count(argv, MAX_ARG_STRINGS);
++    if (argc < 0)
++        nova_diag_hit(diag_init ? NVD_INIT_COUNT : NVD_APP_COUNT);
++    else if (argc <= index)
++        nova_diag_hit(diag_init ? NVD_INIT_SHORT : NVD_APP_SHORT);
+     if (argc <= index)
+         return false;
+
+     p = get_user_arg_ptr(argv, index);
+-    if (!p || IS_ERR(p))
++    if (!p || IS_ERR(p)) {
++        nova_diag_hit(diag_init ? NVD_INIT_PTR : NVD_APP_PTR);
+         goto fail;
+-
+-    if (strncpy_from_user_nofault(buf, p, buf_len) <= 0)
++    }
++
++    diag_len = strncpy_from_user_nofault(buf, p, buf_len);
++    if (diag_len <= 0) {
++        nova_diag_hit(diag_init ? NVD_INIT_COPY : NVD_APP_COPY);
+         goto fail;
++    }
++    nova_diag_hit(diag_init ? NVD_INIT_READ : NVD_APP_READ);
+
+     buf[buf_len - 1] = '\0';
+@@ -162,5 +176,7 @@
+     if (unlikely(!memcmp(path, system_bin_init, sizeof(system_bin_init) - 1) && argv)) {
+         char buf[16];
++        nova_diag_hit(NVD_INIT_SEEN);
+         if (!init_second_stage_executed && check_argv(*argv, 1, "second_stage", buf, sizeof(buf))) {
++            nova_diag_hit(NVD_INIT_OK);
+             pr_info("/system/bin/init second_stage executed\n");
+             ksu_preinit_release();
+@@ -180,5 +196,7 @@
+     if (unlikely(first_zygote && !memcmp(path, app_process, sizeof(app_process) - 1) && argv)) {
+         char buf[16];
++        nova_diag_hit(NVD_APP_SEEN);
+         if (check_argv(*argv, 1, "-Xzygote", buf, sizeof(buf))) {
++            nova_diag_hit(NVD_ZYGOTE_OK);
+             pr_info("exec zygote, /data prepared, second_stage: %d\n", init_second_stage_executed);
+             ksu_preinit_release();
+@@ -548,8 +566,10 @@
+     ret = strncpy_from_user(path, fn, 32);
+     if (ret < 0) {
++        nova_diag_hit(NVD_PATH_FAULT);
+         pr_err("Access filename failed for execve_handler_pre\n");
+         return;
+     }
+
++    nova_diag_hit(NVD_PATH_READ);
+     ksu_handle_execveat_ksud(path, &argv);
+ }
+--- a/kernel/supercall/dispatch.c
++++ b/kernel/supercall/dispatch.c
+@@ -16,4 +16,5 @@
+ #include "policy/feature.h"
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+ #include "ksu.h"
+ #include "runtime/ksud_boot.h"
+@@ -63,4 +64,5 @@
+     if (is_manager()) {
+         cmd.flags |= KSU_GET_INFO_FLAG_MANAGER;
++        nova_diag_hit(NVD_INFO_MANAGER);
+     }
+     if (ksu_late_loaded) {
+@@ -76,10 +78,13 @@
+     cmd.features = KSU_FEATURE_MAX;
+     cmd.uapi_version = KERNEL_SU_UAPI_VERSION;
++    nova_diag_hit(NVD_INFO);
+     ksu_version_spoof_apply_info(&cmd);
+
+     if (copy_to_user(arg, &cmd, sizeof(cmd))) {
++        nova_diag_hit(NVD_INFO_FAULT);
+         pr_err("get_version: copy_to_user failed\n");
+         return -EFAULT;
+     }
++    nova_diag_hit(NVD_INFO_SENT);
+
+     return 0;
+@@ -99,4 +104,5 @@
+     if (is_manager()) {
+         cmd.flags |= KSU_GET_INFO_FLAG_MANAGER;
++        nova_diag_hit(NVD_INFO_MANAGER);
+     }
+     if (ksu_late_loaded) {
+@@ -108,10 +114,13 @@
+     cmd.features = KSU_FEATURE_MAX;
+
++    nova_diag_hit(NVD_LEGACY);
+     ksu_version_spoof_apply_info_legacy(&cmd);
+
+     if (copy_to_user(arg, &cmd, sizeof(cmd))) {
++        nova_diag_hit(NVD_INFO_FAULT);
+         pr_err("get_version: copy_to_user failed\n");
+         return -EFAULT;
+     }
++    nova_diag_hit(NVD_INFO_SENT);
+
+     return 0;
+@@ -1107,4 +1116,5 @@
+             if (ksu_ioctl_handlers[i].perm_check && !ksu_ioctl_handlers[i].perm_check() &&
+                 !(ksu_ioctl_handlers[i].allow_su_session && ksu_is_su_session_fd(filp))) {
++                nova_diag_hit(NVD_DENIED);
+                 pr_warn_ratelimited("ksu ioctl: permission denied for cmd=0x%x uid=%d\n", cmd, current_uid().val);
+                 return -EPERM;
+@@ -1115,4 +1125,5 @@
+     }
+
++    nova_diag_hit(NVD_UNKNOWN);
+     pr_warn_ratelimited("ksu ioctl: unsupported command 0x%x\n", cmd);
+     return -ENOTTY;
+--- a/kernel/supercall/supercall.c
++++ b/kernel/supercall/supercall.c
+@@ -18,4 +18,5 @@
+ #include "util.h"
+ #include "klog.h" // IWYU pragma: keep
++#include "nova_diag.h"
+
+ #define KSU_DRIVER_PERMISSION_SU_SESSION (1UL << 0)
+@@ -32,4 +33,8 @@
+ static int anon_ksu_release(struct inode *inode, struct file *filp)
+ {
++    const struct ksu_driver_context *diag_context = filp->private_data;
++
++    if (diag_context && !diag_context->permissions)
++        nova_diag_hit(current->in_execve ? NVD_RELEASE_IN_EXEC : NVD_RELEASE_OTHER);
+     kfree(filp->private_data);
+     pr_info("ksu fd released\n");
+@@ -65,4 +70,5 @@
+     fd = get_unused_fd_flags(fd_flags);
+     if (fd < 0) {
++        nova_diag_hit(NVD_FD_ALLOC_FAIL);
+         pr_err("ksu_install_fd: failed to get unused fd\n");
+         kfree(context);
+@@ -72,4 +78,5 @@
+     filp = anon_inode_getfile(name, &anon_ksu_fops, context, O_RDWR);
+     if (IS_ERR(filp)) {
++        nova_diag_hit(NVD_FD_FILE_FAIL);
+         pr_err("ksu_install_fd: failed to create anon inode file\n");
+         put_unused_fd(fd);
+@@ -79,4 +86,6 @@
+
+     fd_install(fd, filp);
++    if (!permissions)
++        nova_diag_hit(NVD_FD_CREATED);
+     pr_info("ksu fd installed: %d for pid %d\n", fd, current->pid);
+     return fd;
+@@ -105,4 +114,6 @@
+     struct ksu_install_fd_tw *tw = container_of(cb, struct ksu_install_fd_tw, cb);
+     int fd = ksu_install_fd();
++
++    nova_diag_hit(NVD_FALLBACK);
+
+     pr_info("[%d] install ksu fd: %d\n", current->pid, fd);
+@@ -154,6 +165,8 @@
+     rc = register_kprobe(&reboot_kp);
+     if (rc) {
++        nova_diag_hit(NVD_PROBE_FAIL);
+         pr_err("reboot kprobe failed: %d\n", rc);
+     } else {
++        nova_diag_hit(NVD_PROBE_OK);
+         pr_info("reboot kprobe registered successfully\n");
+     }

@@ -8,6 +8,7 @@ from pathlib import PurePosixPath
 from common import ROOT, TRUST, git, profile, require, run
 
 FILES = {"README.md", "LICENSE", "SECURITY.md", ".gitattributes", ".gitignore"}
+FILES.add("config/nova-diagnostic.patch")
 SUFFIXES = {
     "scripts": (".py", ".sh"),
     "config": (".json",),

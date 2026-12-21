@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import stat
+import tempfile
 import zipfile
 from pathlib import Path
 
@@ -15,6 +16,52 @@ from ota_inputs import fetch
 
 REPOSITORY = "https://github.com/SukiSU-Nova/SukiSU-Nova"
 FRAGMENT = "sukisu_defconfig"
+PATCH = ROOT / "config/nova-diagnostic.patch"
+DIAGNOSTIC_LOCK = ROOT / "config/diagnostic.json"
+
+
+def diagnostic():
+    variant = os.environ.get("NOVA_VARIANT", "original")
+    require(variant in ("original", "diagnostic"), "Unknown Nova variant")
+    return variant == "diagnostic"
+
+
+def overlay_lock():
+    lock = json.loads(DIAGNOSTIC_LOCK.read_bytes())
+    require(lock["source_sha256"] == pins()["source_sha256"]
+            and sha(PATCH) == lock["patch_sha256"], "Diagnostic inputs changed")
+    require(len(lock["files"]) == 12 and all(
+        re.fullmatch(r"kernel/[a-z_]+/[a-z_]+[.][ch]", key) for key in lock["files"]),
+        "Unexpected diagnostic scope")
+    return lock
+
+
+def effective(original, changes):
+    return {**original, **{k: {"sha256": v} for k, v in changes.items()}}
+
+
+def instrument(source, original):
+    """Apply only the pinned delta and prove the reverse restores every original byte."""
+    names = overlay_lock()["files"]
+    added = "kernel/include/nova_diag.h"
+    require(names.keys() - original.keys() == {added}, "Unexpected new diagnostic files")
+    with tempfile.TemporaryDirectory() as tmp:
+        stage = Path(tmp).resolve()
+        for name in names:
+            if name != added:
+                (stage / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source / name, stage / name)
+        args = ["git", "-c", "core.autocrlf=false", "apply", "--whitespace=error-all"]
+        run(*args, "--check", PATCH, cwd=stage)
+        run(*args, PATCH, cwd=stage)
+        result = {f.relative_to(stage).as_posix(): sha(f) for f in stage.rglob("*") if f.is_file()}
+        require(result == names, "Diagnostic source delta differs from review")
+        for name in names:
+            shutil.copyfile(stage / name, source / name)
+        run("git", "-c", "core.autocrlf=false", "apply", "--reverse", PATCH, cwd=stage)
+        require(not (stage / added).exists(), "Reverse patch left a header")
+        verify_source(stage, {k: original[k] for k in names if k != added})
+    return names
 
 
 def pins():
@@ -146,7 +193,10 @@ def apply(top):
     require(not link.exists(), "Driver link already present")
     link.symlink_to(os.path.relpath(source / "kernel", link.parent), target_is_directory=True)
     verify_source(source, inventory)
+    changes = instrument(source, inventory) if diagnostic() else {}
+    verify_source(source, effective(inventory, changes))
     write_json(top / "sukisu-integration.json", {
+        "diagnostic_files": changes,
         "source": inventory, "common": changed, "commit": pin["commit"],
         "source_zip_sha256": sha(archive), "settings": pin["settings"],
     })
@@ -162,7 +212,12 @@ def verify(top):
     require(data["commit"] == pin["commit"]
             and data["source_zip_sha256"] == pin["source_sha256"], "Wrong Nova inputs")
     work = top / "kernel"
-    verify_source(work / "SukiSU", data["source"])
+    original = json.loads((top / "nova-source.json").read_bytes())
+    require(data["source"] == original, "Source inventory changed")
+    changes = overlay_lock()["files"] if diagnostic() else {}
+    require(data["diagnostic_files"] == changes, "Wrong diagnostic variant")
+    verify_source(top / "nova-original", original)
+    verify_source(work / "SukiSU", effective(original, changes))
     for name, digest in data["common"].items():
         require(sha(work / "common" / name) == digest, f"Integration changed: {name}")
     changed = run("git", "-C", work / "common", "diff", "--name-only", capture=True).decode()
