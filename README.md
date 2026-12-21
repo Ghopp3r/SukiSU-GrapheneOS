@@ -9,7 +9,7 @@
 [Nova results](docs/sukisu-2026121600.md) · [Clean kernel](docs/baseline-2026121600.md) · [Clean OTA](docs/ota-2026121600.md) · [Run a check](#run-a-check) · [Updates](docs/updates.md)
 
 > [!IMPORTANT]
-> This is an independent research project. The **clean reference build** contains no SukiSU, SUSFS or KPM. The optional OTA rehearsal uses temporary test keys and exports only a report. No workflow touches a phone or produces a release for installation. Never flash individual files from an Actions artifact.
+> This is an independent project. The **clean reference build** contains no SukiSU, SUSFS or KPM. Rehearsals use test keys and export reports. The separate [owner workflow](docs/owner-signing.md) prepares an OTA using a local signer and a prior full test. No workflow touches a phone. Individual kernel files and test packages are not installable releases.
 
 ## Current target
 
@@ -53,13 +53,14 @@ For the initial reference, the 403 modules split into 310 Pixel drivers and 93 c
 | Compare Nova source versions without building them | [Review Nova](docs/nova.md) |
 | Inspect and build the original Nova driver | [SukiSU build](docs/sukisu-build.md) |
 | Verify a Nova build against the real OTA and Custota | [Nova OTA validation](docs/sukisu-ota.md) |
+| Prepare an OTA with existing owner keys kept on the PC | [Owner signing](docs/owner-signing.md) |
 | Review and adopt a proposed profile | [Update guide](docs/updates.md) |
 | Understand which revisions and files are trusted | [Source notes](docs/sources.md) |
 | Check the archive and signing certificate | [Artifact guide](docs/artifacts.md) |
 | Review permissions and signing boundaries | [Security model](SECURITY.md) |
 | Diagnose an Actions failure | [Troubleshooting](docs/troubleshooting.md) |
 
-All workflows run on demand. No repository secrets, external build account or personal signing keys are needed. No unattended publication is configured.
+All workflows run on demand. Private owner signing keys remain on the owner's PC; none are stored in the repository or Actions secrets. No unattended publication is configured.
 
 ## Scope and license
 

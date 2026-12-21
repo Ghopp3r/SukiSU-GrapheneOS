@@ -1,0 +1,49 @@
+name: Owner signing response
+run-name: Owner response ${{ inputs.parent_run }} ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      parent_run:
+        description: Active owner packaging run
+        required: true
+        type: string
+      request_id:
+        description: SHA-256 identity of the public request
+        required: true
+        type: string
+      reply:
+        description: Public signature response JSON; never a private key or passphrase
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  response:
+    if: github.ref == 'refs/heads/main' && github.repository == 'Ghopp3r/SukiSU-GrapheneOS' && github.actor == 'Ghopp3r'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out the same reviewed protocol
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Validate the active request and public reply
+        env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER_PARENT_RUN: ${{ inputs.parent_run }}
+          OWNER_REQUEST_ID: ${{ inputs.request_id }}
+          OWNER_REPLY: ${{ inputs.reply }}
+        run: python3 -B scripts/owner_response.py
+      - name: Save the immutable public response
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: owner-response-${{ inputs.parent_run }}-${{ inputs.request_id }}
+          path: ${{ runner.temp }}/owner-response/response.json
+          if-no-files-found: error
+          retention-days: 1

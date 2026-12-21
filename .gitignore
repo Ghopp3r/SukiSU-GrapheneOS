@@ -17,3 +17,7 @@
 !/scripts/*.sh
 !/tests/
 !/tests/*.py
+!/ci/
+!/ci/*.json
+!/ci/*.mjs
+/ci/node_modules/

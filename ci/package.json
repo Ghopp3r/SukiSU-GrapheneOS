@@ -1,0 +1,8 @@
+{
+  "name": "sukisu-owner-artifact-bridge",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@actions/artifact": "6.3.1"
+  }
+}

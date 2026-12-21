@@ -14,6 +14,7 @@ SUFFIXES = {
     "tests": (".py",),
     "docs": (".md",),
     ".github/workflows": (".yml",),
+    "ci": (".json", ".mjs"),
 }
 FORBIDDEN = [
     rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----",
@@ -28,7 +29,8 @@ def policy(name, content):
     path = PurePosixPath(name)
     require(name in FILES or path.suffix in SUFFIXES.get(str(path.parent), ()),
             f"Review unexpected tracked file: {name}")
-    require(len(content) < 128 * 1024 and b"\0" not in content, f"Unexpected binary: {name}")
+    limit = 512 * 1024 if name == "ci/package-lock.json" else 128 * 1024
+    require(len(content) < limit and b"\0" not in content, f"Unexpected binary: {name}")
     require(b"\r" not in content and content.endswith(b"\n"), f"Use LF and final newline: {name}")
     data = content.decode("utf-8")
     for rule in FORBIDDEN:

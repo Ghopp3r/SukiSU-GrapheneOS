@@ -20,11 +20,13 @@ TEST_PASS = "EPHEMERAL_OTA_TEST_PASSWORD"
 
 def hosted():
     runner_root()
-    require(os.environ.get("GITHUB_WORKFLOW") in ("OTA compatibility", "SukiSU OTA compatibility"),
+    workflow = os.environ.get("GITHUB_WORKFLOW")
+    require(workflow in ("OTA compatibility", "SukiSU OTA compatibility", "Owner OTA"),
             "Unexpected workflow")
     require(os.environ.get("CHECK_ID", "").isdigit(), "Missing input inspection ID")
-    require("GH_TOKEN" not in os.environ and "GITHUB_TOKEN" not in os.environ,
-            "Remove GitHub credentials before starting the trial")
+    if workflow != "Owner OTA":
+        require("GH_TOKEN" not in os.environ and "GITHUB_TOKEN" not in os.environ,
+                "Remove GitHub credentials before starting the trial")
 
 
 def test_keys(top):
