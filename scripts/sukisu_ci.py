@@ -85,9 +85,7 @@ def prepare(top):
     top.mkdir()
     disk(top, 90)
     lock = profile()
-    reference.verify(top, lock)
-    sources.sync(top, lock)
-    sukisu_source.apply(top)
+    sukisu_source.download(top)
     p = sukisu_source.pins()
     manager = p["manager"]
     apk = top / manager["name"]
@@ -95,6 +93,9 @@ def prepare(top):
           f"{manager['release']}/{manager['name']}", apk, manager["sha256"], 128 * 1024 ** 2)
     run("apksigner", "verify", "--verbose", "--print-certs", apk)
     manager_certificate(apk)
+    reference.verify(top, lock)
+    sources.sync(top, lock)
+    sukisu_source.apply(top)
     config_preflight(top)
     write_json(top / "nova-preflight.json", {
         **receipt(), "run_id": os.environ["GITHUB_RUN_ID"],

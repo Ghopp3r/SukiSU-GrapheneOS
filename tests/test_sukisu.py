@@ -1,13 +1,15 @@
 # SPDX-License-Identifier: GPL-2.0-only
 
 import sys
+import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from common import TRUST
-from sukisu_source import integration_text, pins
+from sukisu_source import integration_text, pins, unpack_source, verify_source
 from sukisu_verify import check_config, values
 
 
@@ -40,3 +42,20 @@ class IntegrationTests(unittest.TestCase):
     def test_duplicate_options(self):
         with self.assertRaises(ValueError):
             values("CONFIG_KSU=y\n# CONFIG_KSU is not set\n")
+
+    def test_github_zip_without_posix_type(self):
+        pin = pins()
+        prefix = f"SukiSU-Nova-{pin['commit']}/"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            archive = root / "source.zip"
+            with zipfile.ZipFile(archive, "w") as z:
+                for i in range(188):
+                    entry = zipfile.ZipInfo(prefix + f"kernel/file{i}.h")
+                    entry.create_system = 0
+                    entry.external_attr = 0
+                    z.writestr(entry, b"original\n")
+            output = root / "source"
+            original = unpack_source(archive, output, pin)
+            verify_source(output, original)
+            self.assertTrue((output / "kernel/file0.h").stat().st_mode & 0o444)

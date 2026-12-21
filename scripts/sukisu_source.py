@@ -5,6 +5,7 @@ import hashlib
 import json
 import os
 import re
+import shutil
 import stat
 import zipfile
 from pathlib import Path
@@ -51,9 +52,10 @@ def unpack_source(archive, output, pin):
                 links[path] = target
                 inventory[name] = {"link": target}
             else:
-                require(stat.S_ISREG(mode), "Unexpected source member type")
+                require(stat.S_IFMT(mode) in (0, stat.S_IFREG),
+                        f"Unexpected source member type: {name}")
                 path.write_bytes(data)
-                path.chmod(mode & 0o777)
+                path.chmod((mode & 0o777) or 0o644)
                 inventory[name] = {"sha256": hashlib.sha256(data).hexdigest()}
     for path, target in links.items():
         path.symlink_to(target, target_is_directory=(path.parent / target).is_dir())
@@ -101,14 +103,26 @@ def integration_text(name, original, pin):
     return original[:begin] + block + original[end:]
 
 
+def download(top):
+    pin = pins()
+    archive = top / "sukisu-source.zip"
+    fetch(f"https://codeload.github.com/{pin['repository']}/zip/{pin['commit']}",
+          archive, pin["source_sha256"])
+    source = top / "nova-original"
+    inventory = unpack_source(archive, source, pin)
+    verify_source(source, inventory)
+    write_json(top / "nova-source.json", inventory)
+
+
 def apply(top):
     pin = pins()
     work = top / "kernel"
     source = work / "SukiSU"
     archive = top / "sukisu-source.zip"
-    fetch(f"https://codeload.github.com/{pin['repository']}/zip/{pin['commit']}",
-          archive, pin["source_sha256"])
-    inventory = unpack_source(archive, source, pin)
+    require(sha(archive) == pin["source_sha256"], "Wrong source archive")
+    inventory = json.loads((top / "nova-source.json").read_text())
+    verify_source(top / "nova-original", inventory)
+    shutil.copytree(top / "nova-original", source, symlinks=True)
     kconfig = (source / "kernel/Kconfig").read_text()
     require("config KSU_SUSFS" not in kconfig, "Unexpected SUSFS integration")
     makefile = (source / "kernel/Kbuild").read_text()
