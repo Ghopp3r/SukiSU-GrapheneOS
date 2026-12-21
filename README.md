@@ -6,7 +6,7 @@
 [![Build baseline](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml)
 [![Check for updates](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml)
 
-[First verified build](docs/baseline-2026121600.md) · [Run a check](#run-a-check) · [Review Nova](docs/nova.md) · [Inspect a bundle](docs/artifacts.md) · [Updates](docs/updates.md)
+[Kernel results](docs/baseline-2026121600.md) · [OTA results](docs/ota-2026121600.md) · [Run a check](#run-a-check) · [Review Nova](docs/nova.md) · [Updates](docs/updates.md)
 
 > [!IMPORTANT]
 > This is an independent research project. The **clean reference build** contains no SukiSU, SUSFS or KPM. The optional OTA rehearsal uses temporary test keys and exports only a report. No workflow touches a phone or produces a release for installation. Never flash individual files from an Actions artifact.
@@ -23,6 +23,8 @@
 | Output | Verified research bundle, checksums and GitHub provenance |
 
 **First result** · [Run 50682107086](docs/baseline-2026121600.md) passed all 403 driver signature checks. The kernel configuration matched the official release. The report lists the differences in the build ID, certificate and driver type metadata.
+
+**OTA rehearsal** · [Run 50796256338](docs/ota-2026121600.md) verified two full test packages, both Custota signatures and all 386 driver placements. The result covers package contents only. Hardware boot and installation remain untested.
 
 ## Run a check
 

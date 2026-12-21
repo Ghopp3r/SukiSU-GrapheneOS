@@ -1,6 +1,6 @@
 # Verify a kernel against a full OTA
 
-[Home](../README.md) · [OTA compatibility workflow](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/ota.yml) · [Kernel verification](artifacts.md)
+[Home](../README.md) · [OTA compatibility workflow](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/ota.yml) · [Results for 2026121600](ota-2026121600.md) · [Kernel verification](artifacts.md)
 
 This test answers a specific question. Can the clean kernel and its matching drivers travel together in a verified full OTA with Custota metadata?
 
@@ -50,6 +50,24 @@ The verifier reads both ZIP and protobuf metadata, checks the payload file and h
 A successful trial establishes package-level compatibility under disposable trust. The generated OTAs do **not** belong to an existing device's signing chain. This test cannot prove available snapshot storage, a successful Android installation, verified boot on hardware, driver behavior, user-data retention or a successful merge.
 
 For another release, review both [the kernel lock](../config/kodiak.json) and [the public OTA pins](../config/ota.json). Verify the official package and its public signing material independently. Review any change to the module inventory or metadata before running a new inspection.
+
+## Check an existing owner-signed package offline
+
+Use this optional read-only check for a rootless package that still has the official kernel and drivers. It expects the original full ZIP, a separate owner-signed ZIP with its `.csig` and `kodiak.json` in the same folder, two **public** verification files, the pinned Custota module ZIP and the expected vbmeta digest from an independent record. Never provide a private key. Keep these files outside the repository.
+
+Use Linux or WSL with Python 3.12 or later and trusted versions of `avbroot`, `afsr` and `custota-tool` on the PATH. Reserve sufficient temporary disk space to verify the full payload and inspect the system image. Point `TMPDIR` at disk storage if necessary.
+
+```sh
+python3 -B scripts/verify_existing.py \
+  --official /path/to/official-ota.zip \
+  --package /path/to/existing-ota.zip \
+  --avb-public-key /path/to/public-pkmd.bin \
+  --ota-certificate /path/to/public-ota.crt \
+  --custota-zip /path/to/Custota-6.13-release.zip \
+  --expected-vbmeta "$RECORDED_VBMETA"
+```
+
+The check runs without network requests, signing or packaging. It compares both trust stores and the embedded Custota files. Only `system`, `vendor`, `vendor_boot` and `vbmeta` may differ from the official release in this mode. The temporary trial with a different kernel is verified by the hosted workflow separately.
 
 ## References
 

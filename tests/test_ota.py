@@ -20,6 +20,7 @@ from ota_metadata import (
     verify_csig,
 )
 from ota_trial import hosted
+from verify_existing import local_only
 
 
 class MetadataTests(unittest.TestCase):
@@ -113,6 +114,10 @@ class LayoutTests(unittest.TestCase):
 
 
 class TrialTests(unittest.TestCase):
+    def test_personal_inputs_refused_on_actions(self):
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true"}), self.assertRaises(ValueError):
+            local_only()
+
     def test_local_execution_refused(self):
         with patch.dict(os.environ, {}, clear=True), self.assertRaises(ValueError):
             hosted()
