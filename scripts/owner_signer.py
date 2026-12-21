@@ -7,18 +7,16 @@ import getpass
 import json
 import os
 import re
-import shutil
 import subprocess
 import sys
 import time
-import zipfile
 from pathlib import Path
 
-from common import CI_REPO, ROOT, git, require, sha, write_json
+from common import CI_REPO, ROOT, git, require, write_json
 from owner_crypto import custota_signature, sign, trust_files, unlock_check
-from owner_io import api, artifacts, dispatch_response, download_large, run_record, small_artifact
+from owner_io import api, artifacts, dispatch_response, run_record, small_artifact
 from owner_protocol import (
-    canonical, check_metadata_request, check_request, context, digest, encoded, ota_name,
+    canonical, check_metadata_request, check_request, context, encoded,
 )
 
 
@@ -49,24 +47,6 @@ def start(config, trust):
             return str(selected[0]["id"])
         time.sleep(3)
     raise TimeoutError("The dispatched owner run did not appear")
-
-
-def ota_for_metadata(request, ctx, folder, known):
-    check_metadata_request(request, ctx)
-    selected = [a for a in known if a["id"] == request["artifact_id"]
-                and a["name"] == f"owner-provisional-{ctx['run_id']}"]
-    require(len(selected) == 1, "OTA artifact is not part of this packaging run")
-    archive = folder / "provisional-artifact.zip"
-    download_large(selected[0], archive)
-    output = folder / ota_name(ctx)
-    require(not output.exists(), "Local OTA destination already exists")
-    with zipfile.ZipFile(archive) as z:
-        require(z.namelist() == [output.name] and z.infolist()[0].file_size < 4 * 1024 ** 3,
-                "Unexpected OTA artifact contents")
-        with z.open(output.name) as source, output.open("xb") as target:
-            shutil.copyfileobj(source, target, 8 * 1024 ** 2)
-    require(sha(output) == request["ota_sha256"], "Completed OTA checksum mismatch")
-    return output
 
 
 def service(config, folder, trust, password):
@@ -106,14 +86,14 @@ def service(config, folder, trust, password):
                 completed.add(request_id)
             else:
                 require(counts["avb"] >= 1 and counts["ota"] >= 3, "Incomplete OTA signing")
-                status(folder, "verifying-completed-ota", run_id=run_id, counts=counts)
-                ota = ota_for_metadata(item, ctx, folder, known)
-                csig = custota_signature(config, ota, password, folder)
+                status(folder, "signing-custota-metadata", run_id=run_id, counts=counts)
+                metadata = check_metadata_request(item, ctx)
+                csig = custota_signature(config, metadata, password, folder)
                 reply = {"context": ctx, "request_id": request_id, "kind": "custota",
                          "ota_sha256": item["ota_sha256"], "csig": encoded(csig)}
                 dispatch_response(ctx, request_id, reply, folder)
                 status(folder, "signing-finished", run_id=run_id, counts=counts,
-                       ota_sha256=sha(ota))
+                       ota_sha256=item["ota_sha256"])
                 return
         time.sleep(8)
     raise TimeoutError("Signing session expired")

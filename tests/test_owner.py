@@ -2,6 +2,7 @@
 """Reject unrelated requests before any local key is used."""
 
 import copy
+import json
 import os
 import struct
 import sys
@@ -16,6 +17,7 @@ from owner_protocol import (
     public_trust, signature_request,
 )
 from owner_release import base
+from owner_io import range_payload
 
 
 class OwnerProtocolTests(unittest.TestCase):
@@ -84,13 +86,30 @@ class OwnerProtocolTests(unittest.TestCase):
         self.assertEqual(len(check_response(reply, request)), 512)
         with self.assertRaises(ValueError):
             check_response({**reply, "request_id": "0" * 64}, request)
-        metadata = metadata_request(self.ctx, "e" * 64, 1234)
+        names = ["payload_metadata.bin", "payload.bin", "payload_properties.txt", "apex_info.pb",
+                 "care_map.pb", "metadata", "metadata.pb"]
+        data = {"version": 2, "vbmeta_digest": "a" * 64,
+                "files": [{"name": n, "offset": 0, "size": 1, "digest": "b" * 64} for n in names]}
+        raw = json.dumps(data, separators=(",", ":")).encode()
+        metadata = metadata_request(self.ctx, "e" * 64, 1234, raw)
         check_metadata_request(metadata, self.ctx)
         with self.assertRaises(ValueError):
-            check_metadata_request({**metadata, "artifact_id": 1235}, self.ctx)
+            check_metadata_request({**metadata, "ota_size": 1235}, self.ctx)
+        data["files"][0]["size"] = 1235
+        with self.assertRaises(ValueError):
+            check_metadata_request(metadata_request(self.ctx, "e" * 64, 1234,
+                                                   json.dumps(data).encode()), self.ctx)
 
     def test_local_packaging_and_reruns_refused(self):
         with patch.dict(os.environ, {}, clear=True), self.assertRaises(ValueError):
             base()
         with self.assertRaises(ValueError):
             context("a" * 40, "123", "2", "b" * 32, "test", self.trust, "456", "c" * 64)
+
+    def test_exact_artifact_ranges(self):
+        data = b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-5/10\r\n\r\nabc"
+        self.assertEqual(range_payload(data, 3, 5, 10), b"abc")
+        for wrong in (data.replace(b"206", b"200"), data.replace(b"3-5/10", b"2-4/10"),
+                      data.replace(b"3-5/10", b"3-5/11"), data[:-1]):
+            with self.subTest(data=wrong), self.assertRaises(ValueError):
+                range_payload(wrong, 3, 5, 10)

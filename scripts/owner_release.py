@@ -4,7 +4,6 @@
 
 import json
 import os
-import shutil
 import sys
 from pathlib import Path
 
@@ -18,8 +17,9 @@ from ota_layout import (
 )
 from ota_metadata import compare_targets, inspect_ota
 from ota_trial import modules, repack
+from owner_csig import metadata as csig_metadata
 from owner_io import api, artifacts, response, run_record, small_artifact, upload
-from owner_protocol import canonical, context, decoded, digest, metadata_request, ota_name
+from owner_protocol import context, decoded, metadata_request, ota_name
 from owner_protocol import public_trust
 from sukisu_source import pins
 
@@ -146,8 +146,8 @@ def package(top):
     require(before == receipt(top / "readback"), "Driver metadata or unrelated files changed")
     apk = check_custota_system(ota, target, trust / "ota.crt", addons["Custota"])
 
-    staged = upload(f"owner-provisional-{ctx['run_id']}", target, [ota.name])
-    item = metadata_request(ctx, sha(ota), staged["id"])
+    metadata = csig_metadata(ota, candidate, meta["digest"])
+    item = metadata_request(ctx, sha(ota), ota.stat().st_size, metadata)
     request_dir = top / "custota-request"
     request_dir.mkdir()
     write_json(request_dir / "request.json", item)

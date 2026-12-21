@@ -11,16 +11,16 @@ The input must be the existing GrapheneOS signing identity. Generating or enroll
 | Location | Work |
 | --- | --- |
 | GitHub Actions | Authenticate the kernel and earlier rehearsal, verify the official OTA, assemble the new firmware, check every partition and module, verify the final package and attest its origin |
-| Owner's terminal | Unlock the existing keys, provide AVB and OTA signatures through installed OpenSSL, independently verify the completed OTA, and use the original Custota tool to sign its metadata |
+| Owner's terminal | Unlock the existing keys and provide AVB, OTA and CMS signatures through installed OpenSSL; the original Custota tool verifies the signed metadata |
 | GitHub artifacts | Carry public requests, signatures and the completed package. They never contain private keys or passphrases. |
 
-The local process does not compile a kernel, repack partitions or assemble an OTA. Custota 6.13 does not expose an external-signer option, so its original `gen-csig` command runs locally after the complete OTA has been downloaded and verified. This only creates the signed metadata file; the firmware bytes are unchanged.
+The local process does not compile a kernel, repack partitions or assemble an OTA. Actions prepares Custota v2's JSON from the verified ZIP ranges and vbmeta digest. The PC receives only that small JSON and signs it as standard CMS SignedData. Unmodified Custota 6.13 verifies the CMS signature on both sides, and Actions checks all byte ranges again. Downloading the full OTA is not needed to complete signing.
 
 ## Run a disposable pilot first
 
 Use a separately generated test identity and `mode: "test"`. The local signer and the full Actions packaging path must pass before owner mode can be selected. The successful pilot must use the same repository commit and Nova archive. Keep that commit unchanged until the owner run finishes.
 
-The test creates a provisional test package for the local signature check. It expires after one day and is not an owner release. The final test artifact contains only `verification.json`.
+The test package stays on the runner. The final test artifact contains only `verification.json`.
 
 ## Start the owner run
 
@@ -54,7 +54,7 @@ The public session folder records progress in `status.json`. If it stops, review
 
 ## Accept the final package
 
-Require the packaging and provenance jobs to pass. Use the **owner-result** artifact, not the provisional transfer artifact. It contains the owner-signed OTA ZIP, matching `.csig`, `kodiak.json`, `SHA256SUMS` and `verification.json`.
+Require the packaging and provenance jobs to pass. The **owner-result** artifact contains the owner-signed OTA ZIP, matching `.csig`, `kodiak.json`, `SHA256SUMS` and `verification.json`.
 
 The verification report must identify the intended public AVB and OTA identities, the expected kernel archive, all 403 module signatures and all 386 installed module copies. The final check preserves AVB verification flags, rollback fields, unrelated payload targets and partition file metadata. System and recovery contain the same owner OTA certificate, and all Custota byte ranges are verified.
 
@@ -63,5 +63,6 @@ An installable package has not yet been tested on hardware. Booting Nova, root g
 ## References
 
 - [avbroot's external signing interface](https://github.com/chenxiaolong/avbroot/blob/v3.41.1/README.md#signing-with-an-external-program)
+- [Custota's CMS signing and verification format](https://github.com/chenxiaolong/Custota/blob/v6.13/custota-tool/src/main.rs#L451)
 - [Official artifact SDK and immediate artifact availability](https://github.com/actions/toolkit/tree/main/packages/artifact)
 - [GitHub Actions credential and workflow guidance](https://docs.github.com/en/actions/reference/security/secure-use)

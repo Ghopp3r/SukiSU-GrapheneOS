@@ -80,29 +80,22 @@ def linux_path(path):
     return "/mnt/" + resolved.drive[0].lower() + resolved.as_posix()[2:]
 
 
-def custota_signature(config, ota, password, workspace):
-    # Custota 6.13 has no external-helper option. Its original tool only reads the completed
-    # OTA and creates a metadata signature here; all firmware assembly occurred on Actions.
-    subprocess.run([config["avbroot"], "ota", "verify", "-i", str(ota),
-                    "--public-key-avb", config["avb_public"],
-                    "--cert-ota", config["ota_certificate"]], check=True, timeout=1200)
-    output = Path(str(ota) + ".csig")
-    require(not output.exists(), "Refusing to overwrite Custota metadata")
-    temp = workspace / "custota-temp"
-    temp.mkdir(exist_ok=True)
-    arguments = [
-        config["custota_tool"], "gen-csig", "-i", linux_path(ota), "-o", linux_path(output),
-        "-k", linux_path(config["ota_private"]), "-c", linux_path(config["ota_certificate"]),
-        "--passphrase-file", "/dev/stdin",
-    ]
-    if os.name == "nt":
-        args = ["wsl.exe", "-d", "Ubuntu", "--", "env", "TMPDIR=" + linux_path(temp), *arguments]
-        environment = None
-    else:
-        args = arguments
-        environment = {**os.environ, "TMPDIR": str(temp)}
-    result = subprocess.run(args, input=password + b"\n", env=environment,
-                            stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=1200)
-    require(result.returncode == 0 and output.is_file(),
-            "Custota metadata signing failed; private arguments are not logged")
-    return output.read_bytes()
+def custota_signature(config, metadata, password, workspace):
+    # Custota uses CMS SignedData with encapsulated JSON and signed SHA-256 attributes.
+    # OpenSSL performs the standard signing operation; the unmodified Custota tool verifies it.
+    with tempfile.TemporaryDirectory(dir=workspace) as directory:
+        folder = Path(directory)
+        source, target = folder / "metadata.json", folder / "metadata.csig"
+        source.write_bytes(metadata)
+        signed = openssl(config, ["cms", "-sign", "-binary", "-nodetach", "-nosmimecap",
+                                  "-md", "sha256", "-in", source, "-outform", "DER",
+                                  "-signer", config["ota_certificate"],
+                                  "-inkey", config["ota_private"], "-passin", "stdin"], password)
+        target.write_bytes(signed)
+        arguments = [config["custota_tool"], "show-csig", "-i", linux_path(target),
+                     "-c", linux_path(config["ota_certificate"]), "-r"]
+        args = ["wsl.exe", "-d", "Ubuntu", "--", *arguments] if os.name == "nt" else arguments
+        result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+        require(result.returncode == 0 and result.stdout == metadata,
+                "The original Custota tool rejected the CMS signature or content")
+        return signed

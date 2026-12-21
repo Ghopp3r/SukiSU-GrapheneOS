@@ -118,16 +118,35 @@ def ota_name(ctx):
     return f"kodiak-{ctx['release']}-sukisu-nova-35001-{ending}.zip"
 
 
-def metadata_request(ctx, ota_sha, artifact_id):
-    require(re.fullmatch(DIGEST, ota_sha) and isinstance(artifact_id, int), "Bad OTA identity")
-    item = {"context": ctx, "kind": "custota", "ota_sha256": ota_sha, "artifact_id": artifact_id}
+def metadata_request(ctx, ota_sha, ota_size, metadata):
+    require(re.fullmatch(DIGEST, ota_sha) and type(ota_size) is int
+            and 0 < ota_size < 4 * 1024 ** 3, "Bad OTA identity")
+    item = {"context": ctx, "kind": "custota", "ota_sha256": ota_sha, "ota_size": ota_size,
+            "metadata": encoded(metadata)}
     item["id"] = digest(canonical(item))
     return item
 
 
 def check_metadata_request(item, expected):
-    require(set(item) == {"context", "kind", "id", "ota_sha256", "artifact_id"}
+    require(set(item) == {"context", "kind", "id", "ota_sha256", "ota_size", "metadata"}
             and item["context"] == expected and item["kind"] == "custota",
             "Wrong Custota request context")
-    require(item == metadata_request(expected, item["ota_sha256"], item["artifact_id"]),
+    raw = decoded(item["metadata"], 16384)
+    require(item == metadata_request(expected, item["ota_sha256"], item["ota_size"], raw),
             "Custota request checksum mismatch")
+    data = json.loads(raw)
+    require(json.dumps(data, separators=(",", ":")).encode() == raw,
+            "Expected compact, unambiguous Custota JSON")
+    require(set(data) == {"version", "files", "vbmeta_digest"} and data["version"] == 2
+            and re.fullmatch(DIGEST, data["vbmeta_digest"]), "Unexpected Custota metadata")
+    names = {"payload_metadata.bin", "payload.bin", "payload_properties.txt", "apex_info.pb",
+             "care_map.pb", "metadata", "metadata.pb"}
+    require(len(data["files"]) == 7 and {r["name"] for r in data["files"]} == names,
+            "Unexpected Custota property files")
+    for row in data["files"]:
+        require(set(row) == {"name", "offset", "size", "digest"}
+                and type(row["offset"]) is int and type(row["size"]) is int
+                and row["offset"] >= 0 and row["size"] > 0
+                and row["offset"] + row["size"] <= item["ota_size"]
+                and re.fullmatch(DIGEST, row["digest"]), "Invalid Custota range")
+    return raw

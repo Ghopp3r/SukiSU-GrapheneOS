@@ -2,16 +2,19 @@
 """Exchange public signing requests using immutable GitHub Actions artifacts."""
 
 import functools
+import concurrent.futures
+from collections import deque
 import io
 import json
 import os
+import re
 import socket
 import subprocess
 import time
 import zipfile
 from pathlib import Path
 
-from common import CI_REPO, require, sha
+from common import CI_REPO, require, retry_transfer, sha
 
 
 @functools.lru_cache(maxsize=1)
@@ -111,10 +114,50 @@ def dispatch_response(ctx, request_id, reply, folder):
     (folder / (request_id + "-sent.json")).write_text(json.dumps(reply) + "\n")
 
 
+def range_payload(raw, start, end, total):
+    separator = b"\r\n\r\n" if b"\r\n\r\n" in raw else b"\n\n"
+    header, marker, payload = raw.partition(separator)
+    require(marker and header.splitlines()[0].split()[1:2] == [b"206"],
+            "The artifact server did not honor the requested range")
+    fields = re.findall(rb"(?im)^content-range: bytes (\d+)-(\d+)/(\d+)\r?$", header)
+    require(len(fields) == 1 and tuple(map(int, fields[0])) == (start, end, total)
+            and len(payload) == end - start + 1, "Artifact range or length mismatch")
+    return payload
+
+
+def fetch_range(meta, start, end):
+    def transfer():
+        args = command(f"actions/artifacts/{meta['id']}/zip")
+        args += ["--include", "-H", f"Range: bytes={start}-{end}"]
+        raw = subprocess.check_output(args, timeout=180)
+        return range_payload(raw, start, end, meta["size_in_bytes"])
+
+    return retry_transfer(transfer, f"Public artifact range {start}")
+
+
 def download_large(meta, path):
     require(not path.exists() and not meta["expired"]
             and 0 < meta["size_in_bytes"] < 4 * 1024 ** 3, "Invalid OTA artifact")
-    with path.open("xb") as output:
-        subprocess.run(command(f"actions/artifacts/{meta['id']}/zip"), stdout=output,
-                       check=True, timeout=1200)
-    require("sha256:" + sha(path) == meta["digest"], "OTA artifact checksum mismatch")
+    total = meta["size_in_bytes"]
+    block = 32 * 1024 ** 2
+    partial = path.with_name(path.name + ".partial")
+    require(not partial.exists(), "An unfinished transfer already exists")
+    ranges = iter((start, min(start + block, total) - 1) for start in range(0, total, block))
+    with partial.open("xb") as output, concurrent.futures.ThreadPoolExecutor(4) as pool:
+        pending = deque()
+
+        def queue_next():
+            item = next(ranges, None)
+            if item is not None:
+                start, end = item
+                pending.append((end, pool.submit(fetch_range, meta, start, end)))
+
+        for _ in range(4):
+            queue_next()
+        while pending:
+            end, future = pending.popleft()
+            output.write(future.result())
+            print(f"Downloaded {end + 1}/{total} public artifact bytes", flush=True)
+            queue_next()
+    require("sha256:" + sha(partial) == meta["digest"], "OTA artifact checksum mismatch")
+    partial.rename(path)
