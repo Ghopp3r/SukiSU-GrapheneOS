@@ -8,7 +8,7 @@ This workflow takes an existing, successful Nova build. It checks the original d
 
 ## Inspect before packaging
 
-1. Complete both jobs in **SukiSU build** and keep its numeric run ID.
+1. Complete both jobs in **SukiSU build** and keep its numeric run ID. Select the same variant throughout the inspection, rehearsal and signing steps. The [diagnostic profile](diagnostic.md) has a separate archive and checks all event names.
 2. Run **SukiSU OTA compatibility** on `main`. Set **build_id** to that ID. Leave **check_id** empty.
 3. Review `inspection.json`. It must identify the expected Nova commit, all 403 signed modules, 386 OTA module placements and only the selected Nova configuration changes.
 4. Run the same workflow on the same repository commit with the same **build_id**. Set **check_id** to the successful OTA inspection ID.

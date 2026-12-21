@@ -4,6 +4,11 @@ run-name: Package Nova ${{ inputs.mode }} ${{ inputs.nonce }}
 on:
   workflow_dispatch:
     inputs:
+      variant:
+        description: Must match the reviewed rehearsal and local signing session
+        type: choice
+        default: original
+        options: [original, diagnostic]
       build_id:
         description: Verified Nova kernel build ID
         required: true
@@ -49,6 +54,7 @@ jobs:
       attestations: read
     env:
       NOVA_BUILD_ID: ${{ inputs.build_id }}
+      NOVA_VARIANT: ${{ inputs.variant }}
       CHECK_ID: ${{ inputs.rehearsal_id }}
       OWNER_MODE: ${{ inputs.mode }}
       OWNER_PILOT_ID: ${{ inputs.pilot_id }}

@@ -18,6 +18,7 @@ from owner_protocol import (
 )
 from owner_release import base
 from owner_io import range_payload
+from owner_protocol import ota_name
 
 
 class OwnerProtocolTests(unittest.TestCase):
@@ -41,6 +42,18 @@ class OwnerProtocolTests(unittest.TestCase):
         struct.pack_into(">QQ", header, 64, 0, 1956)
         struct.pack_into(">Q", header, 112, 1796428800)
         self.avb = bytes(header) + self.pkmd + b"\0" * (2048 - 1956)
+
+    def test_profile_bound_signing(self):
+        diag = context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64,
+                       "diagnostic")
+        self.assertIn("diagnostic-456", ota_name(diag))
+        self.assertNotIn("diagnostic", ota_name(self.ctx))
+        with self.assertRaises(ValueError):
+            check_request(signature_request(self.ctx, "avb", self.avb, self.trust),
+                          diag, self.trust)
+        with self.assertRaises(ValueError):
+            context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64,
+                    "unknown")
 
     def test_expected_formats(self):
         for role, data, result in (("ota", self.rsa, self.digest), ("avb", self.avb, self.avb)):

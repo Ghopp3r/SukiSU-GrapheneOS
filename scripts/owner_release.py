@@ -48,12 +48,11 @@ def select(top):
     require(reviewed.isdigit(), "Expected the successful Nova OTA rehearsal")
     report = successful_report(reviewed, "sukisu_ota.yml", f"sukisu-ota-rehearsal-{reviewed}-1")
     expected = report["request"]
-    require(expected["nova_build_id"] == os.environ["NOVA_BUILD_ID"]
-            and expected["nova_bundle_sha256"] == sha(archive)
-            and expected["nova_lock_sha256"] == sha(ROOT / "config/sukisu.json")
-            and expected["kernel_lock_sha256"] == sha(ROOT / "config/kodiak.json")
-            and expected["profile_sha256"] == sha(ROOT / "config/ota.json")
-            and report["trial"]["verified_packages"] == 2, "Rehearsal does not cover these inputs")
+    require(expected == sukisu_ota.request(archive)
+            and report["trial"]["verified_packages"] == 2
+            and report["trial"]["driver_copies_verified"] == 386
+            and report["trial"]["verified_ranges_per_package"] == 7,
+            "Rehearsal does not cover this commit and variant")
     trust = json.loads(decoded(os.environ["OWNER_PUBLIC_TRUST"], 32768))
     files = public_trust(trust)
     folder = top / "trust"
@@ -62,16 +61,22 @@ def select(top):
         (folder / name).write_bytes(data)
     ctx = context(os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"], "1",
                   os.environ["OWNER_NONCE"], os.environ["OWNER_MODE"], trust,
-                  os.environ["NOVA_BUILD_ID"], sha(archive))
+                  os.environ["NOVA_BUILD_ID"], sha(archive), expected["variant"])
     if ctx["mode"] == "owner":
         pilot = os.environ["OWNER_PILOT_ID"]
         require(pilot.isdigit(), "A successful external-signing test is required")
         trial = successful_report(pilot, "owner_release.yml", f"owner-result-{pilot}")
         require(trial["context"]["commit"] == ctx["commit"]
+                and trial["context"]["variant"] == ctx["variant"]
+                and trial["context"]["build_id"] == ctx["build_id"]
+                and trial["built_image_sha256"] == report["built_image_sha256"]
                 and trial["context"]["mode"] == "test"
                 and trial["context"]["bundle_sha256"] == ctx["bundle_sha256"]
                 and trial["verified"] is True, "Repeat the signer pilot on this commit")
-    write_json(top / "owner-context.json", {"context": ctx, "trust": trust})
+    write_json(top / "owner-context.json", {
+        "context": ctx, "trust": trust, "image": report["built_image_sha256"],
+        "signer": report["module_signer_sha256"],
+    })
 
 
 def verify_trust(top):
@@ -110,6 +115,10 @@ def package(top):
           source, pin["source_sha256"])
     bundle = top / "attested"
     info = sukisu_ota.inspect_bundle(archive, bundle, original, source)
+    require(info["built_image_sha256"] == state["image"]
+            and info["module_signer_sha256"] == state["signer"]
+            and info["run_id"] == ctx["build_id"]
+            and ctx["variant"] == os.environ["NOVA_VARIANT"], "Kernel differs from rehearsal")
     installed = unpack_layout(official, top / "layout", bundle, profile()["image_sha256"], original)
     before = receipt(top / "layout")
     replacements = repack(top, bundle, top / "layout", installed)
@@ -163,6 +172,10 @@ def package(top):
     require(verified.targets == candidate.targets, "Final metadata changed the payload identity")
     report = {
         "context": ctx, "verified": True, "ota_sha256": sha(ota),
+        "built_image_sha256": info["built_image_sha256"],
+        "module_signer_sha256": info["module_signer_sha256"],
+        "diagnostic_patch_sha256": info.get("patch_sha256"),
+        "rehearsal_id": os.environ["CHECK_ID"],
         "csig_sha256": sha(Path(str(ota) + ".csig")), "vbmeta_digest": meta["digest"],
         "avb_public_sha256": sha(trust / "avb.pkmd"),
         "ota_certificate_sha256": sha(trust / "ota.crt"),

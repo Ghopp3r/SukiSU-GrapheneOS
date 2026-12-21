@@ -19,7 +19,11 @@ Use **SukiSU build** on main with **variant = diagnostic** and a blank check ID.
 
 The patch adds 66 numeric counters to the reviewed Nova source. No new device node, debug shell, signing identity or policy exception is required. It keeps the original descriptor flags, signature checks, feature selection and Manager APK. The diagnostic source inventory covers eleven edited C files and one new header. CI checks every resulting hash and reverses the patch on a staging copy to verify the original bytes. The artifact includes the exact compiled sources and diagnostic patch.
 
-The diagnostic kernel archive is not an OTA. Its profile and file name keep it out of the original release workflow. Owner keys are not inputs. A future installation requires an explicitly reviewed diagnostic OTA signed with the existing owner identity.
+## Prepare a diagnostic OTA
+
+Select **diagnostic** in **SukiSU OTA compatibility** for both the input inspection and the rehearsal. Supply the verified kernel run and review the image and module certificate hashes in both reports. The original profile remains the default and rejects diagnostic archives.
+
+For [owner signing](owner-signing.md), set `variant` to `diagnostic` in both local session configurations. Use the same commit, kernel run and archive digest for the rehearsal, external signing pilot and owner session. The OTA file name includes the diagnostic kernel run ID. Keep its ZIP, matching signature and manifest in their own Custota directory. Verify the new vbmeta after boot before interpreting counters.
 
 ## Read the markers
 

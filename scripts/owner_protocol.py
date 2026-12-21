@@ -46,7 +46,8 @@ def public_trust(data):
     return result
 
 
-def context(commit, run_id, attempt, nonce, mode, trust, build_id, bundle_sha):
+def context(commit, run_id, attempt, nonce, mode, trust, build_id, bundle_sha, variant="original"):
+    require(variant in ("original", "diagnostic"), "Unknown signing variant")
     require(re.fullmatch(COMMIT, commit) and re.fullmatch(r"[0-9a-f]{32}", nonce),
             "Invalid signing session")
     require(run_id.isdigit() and attempt == "1" and build_id.isdigit(),
@@ -54,7 +55,8 @@ def context(commit, run_id, attempt, nonce, mode, trust, build_id, bundle_sha):
     require(mode in ("test", "owner") and re.fullmatch(DIGEST, bundle_sha), "Invalid context")
     public_trust(trust)
     return {
-        "schema": 1, "repository": CI_REPO, "commit": commit, "run_id": run_id,
+        "schema": 2, "repository": CI_REPO, "commit": commit, "run_id": run_id,
+        "variant": variant,
         "attempt": attempt, "nonce": nonce, "mode": mode, "device": profile()["device"],
         "release": profile()["os_release"], "build_id": build_id, "bundle_sha256": bundle_sha,
         "trust_sha256": digest(canonical(trust)),
@@ -115,6 +117,8 @@ def check_response(reply, request):
 
 def ota_name(ctx):
     ending = "mldsa65" if ctx["mode"] == "owner" else "test-only"
+    if ctx["variant"] == "diagnostic":
+        ending = f"diagnostic-{ctx['build_id']}-{ending}"
     return f"kodiak-{ctx['release']}-sukisu-nova-35001-{ending}.zip"
 
 

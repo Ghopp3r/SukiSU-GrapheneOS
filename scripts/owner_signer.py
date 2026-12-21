@@ -33,6 +33,7 @@ def status(folder, phase, **extra):
 def start(config, trust):
     require(api("commits/main")["sha"] == config["commit"], "Reviewed main commit changed")
     inputs = {
+        "variant": config.get("variant", "original"),
         "build_id": config["build_id"], "rehearsal_id": config["rehearsal_id"],
         "mode": config["mode"], "pilot_id": config.get("pilot_id", ""),
         "nonce": config["nonce"], "public_trust": encoded(canonical(trust)),
@@ -52,7 +53,7 @@ def start(config, trust):
 def service(config, folder, trust, password):
     run_id = start(config, trust)
     ctx = context(config["commit"], run_id, "1", config["nonce"], config["mode"], trust,
-                  config["build_id"], config["bundle_sha256"])
+                  config["build_id"], config["bundle_sha256"], config.get("variant", "original"))
     write_json(folder / "session.json", {"context": ctx, "trust": trust})
     counts = {"avb": 0, "ota": 0}
     completed = set()
@@ -119,7 +120,7 @@ def main():
     try:
         trust = trust_files(config, folder / "public")
         context(config["commit"], "0", "1", config["nonce"], config["mode"], trust,
-                config["build_id"], config["bundle_sha256"])
+                config["build_id"], config["bundle_sha256"], config.get("variant", "original"))
         require(config["rehearsal_id"].isdigit(), "Invalid rehearsal ID")
         require(api("commits/main")["sha"] == config["commit"], "Reviewed main commit changed")
         if config["mode"] == "owner":
@@ -128,22 +129,39 @@ def main():
             require(pilot.isdigit(), "Missing external-signing pilot")
             report = successful_report(pilot, "owner_release.yml", f"owner-result-{pilot}")
             require(report["verified"] is True and report["context"]["mode"] == "test"
+                    and report["context"]["variant"] == config.get("variant", "original")
+                    and report["context"]["build_id"] == config["build_id"]
+                    and report["rehearsal_id"] == config["rehearsal_id"]
                     and report["context"]["commit"] == config["commit"]
                     and report["context"]["bundle_sha256"] == config["bundle_sha256"],
                     "The pilot does not cover this owner session")
         status(folder, "ready-for-passphrase")
-        print(f"Release: {profile_release(config)}; source: {config['commit']}", flush=True)
+        print(f"GrapheneOS {profile_release(config)} / {config.get('variant', 'original')} "
+              f"/ kernel run {config['build_id']}", flush=True)
         print("Private keys stay on this PC. Firmware assembly runs on GitHub Actions.", flush=True)
         if args.fixture_pass_file:
             require(config["mode"] == "test", "Fixture passwords are forbidden for owner keys")
             password = args.fixture_pass_file.read_bytes().rstrip(b"\r\n")
+            require(password and b"\n" not in password and b"\r" not in password,
+                    "Expected one nonempty test passphrase line")
+            unlock_check(config, trust, password)
         else:
             require(config["mode"] == "owner", "Use a dedicated test identity for the pilot")
             require(sys.stdin.isatty(), "Open an interactive terminal for the hidden passphrase")
-            password = getpass.getpass("Existing GrapheneOS key passphrase (hidden): ").encode()
-        require(password and b"\n" not in password and b"\r" not in password,
-                "Expected one nonempty passphrase line")
-        unlock_check(config, trust, password)
+            for attempt in range(3):
+                password = getpass.getpass("GrapheneOS key passphrase (hidden): ").encode()
+                try:
+                    require(password and not any(c in password for c in (b"\n", b"\r", b"\0")),
+                            "Enter one nonempty passphrase line")
+                    unlock_check(config, trust, password)
+                    break
+                except ValueError:
+                    del password
+                    if attempt == 2:
+                        raise
+                    status(folder, "retry-passphrase", attempts_left=2 - attempt)
+                    print("Key check failed. Check keyboard layout and try again.", flush=True)
+        status(folder, "keys-verified")
         service(config, folder, trust, password)
     except Exception as exc:
         # Keep private key errors and subprocess argument dumps out of reports and public logs.

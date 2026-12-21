@@ -23,8 +23,12 @@ from ota_metadata import inspect_ota
 from ota_trial import run_trial
 from package import DEVICE_FILES
 from review_sukisu import content, verify_original
-from sukisu_source import pins
+from sukisu_source import diagnostic, overlay_lock, pins
 from sukisu_verify import compare_config, read_config, verify_drivers
+
+
+def bundle_profile():
+    return "sukisu-diagnostic" if diagnostic() else "sukisu"
 
 
 def download(top, run_id):
@@ -36,7 +40,7 @@ def download(top, run_id):
             "Select a successful Nova build including its provenance job")
     for field in ("repository", "head_repository"):
         require(record[field]["full_name"] == CI_REPO, "Unexpected build repository")
-    name = f"kodiak-sukisu-{run_id}-{record['run_attempt']}"
+    name = f"kodiak-{bundle_profile()}-{run_id}-{record['run_attempt']}"
     items = compare.api(f"runs/{run_id}/artifacts")["artifacts"]
     artifact, = [a for a in items if a["name"] == name and not a["expired"]]
     require(0 < artifact["size_in_bytes"] < 160 * 1024 ** 2, "Unexpected bundle size")
@@ -48,7 +52,7 @@ def download(top, run_id):
                          f"repos/{CI_REPO}/actions/artifacts/{artifact['id']}/zip",
                          capture=True, timeout=360))
     require("sha256:" + sha(path) == artifact["digest"], "Artifact checksum mismatch")
-    archive = top / f"kodiak-{profile()['os_release']}-sukisu.tar.zst"
+    archive = top / f"kodiak-{profile()['os_release']}-{bundle_profile()}.tar.zst"
     with zipfile.ZipFile(path) as z:
         require(sorted(z.namelist()) == ["SHA256SUMS", archive.name]
                 and sum(e.file_size for e in z.infolist()) < 160 * 1024 ** 2,
@@ -60,7 +64,7 @@ def download(top, run_id):
         "--signer-workflow", CI_REPO + "/.github/workflows/sukisu.yml",
         "--source-digest", record["head_sha"], "--source-ref", "refs/heads/main",
         "--deny-self-hosted-runners")
-    info = json.loads(content(archive)["build.json"])
+    info = json.loads(content(archive, diagnostic=diagnostic())["build.json"])
     require(info["run_id"] == run_id and info["commit"] == record["head_sha"]
             and info["run_attempt"] == str(record["run_attempt"]), "Wrong build identity")
     return archive
@@ -68,6 +72,8 @@ def download(top, run_id):
 
 def request(archive):
     return {
+        "variant": "diagnostic" if diagnostic() else "original",
+        "patch_sha256": overlay_lock()["patch_sha256"] if diagnostic() else None,
         "repository_commit": os.environ["GITHUB_SHA"],
         "nova_build_id": os.environ["NOVA_BUILD_ID"], "nova_bundle_sha256": sha(archive),
         "nova_lock_sha256": sha(ROOT / "config/sukisu.json"),
@@ -87,7 +93,7 @@ def select(top):
 
 
 def inspect_bundle(archive, dest, original, source_zip):
-    files = content(archive)
+    files = content(archive, diagnostic=diagnostic())
     entries = verify_original(files, source_zip)
     info = json.loads(files["build.json"])
     dest.mkdir()
@@ -100,6 +106,11 @@ def inspect_bundle(archive, dest, original, source_zip):
         if name != "Image.lz4":
             require(files[name] == (original / name).read_bytes(), f"Board file changed: {name}")
     image = read_image(dest / "Image.lz4")
+    require((b"NOVA_DIAG1 sample=" in image) == diagnostic(), "Wrong image variant")
+    if diagnostic():
+        from diagnose_nova import labels
+        require(all(key.encode() + b"\0" in image for key in labels()),
+                "Missing Nova diagnostics")
     version, cfg = read_config(image)
     require(version == info["linux_release"] and cfg.encode() == files["kernel.config"],
             "Kernel report differs from the embedded configuration")
@@ -149,6 +160,8 @@ def check(top):
         checked = {
             "request": req, "release": lock["release"], "kernel": info["linux_release"],
             "nova_commit": info["nova_commit"],
+            "built_image_sha256": info["built_image_sha256"],
+            "module_signer_sha256": info["module_signer_sha256"],
             "configuration_changes": info["configuration_changes"],
             "original_source_entries": info["original_source_entries"],
             "board_files_match": True, "module_signatures": info["module_signatures"],
@@ -157,7 +170,7 @@ def check(top):
             "partitions": len(pkg.targets), "dynamic_groups": pkg.groups,
             "rollback": original_meta["rollback"], "hardware_tested": False,
         }
-        summary("### Nova OTA inputs verified\n\nThe original driver source, board files, "
+        summary(f"### {bundle_profile()} OTA inputs verified\n\nThe selected sources, board files, "
                 "403 module signatures and 386 real OTA driver placements match. "
                 "Only the selected Nova configuration differs from the official kernel.")
         if os.environ.get("CHECK_ID"):

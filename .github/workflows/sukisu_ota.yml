@@ -3,8 +3,13 @@ name: SukiSU OTA compatibility
 on:
   workflow_dispatch:
     inputs:
+      variant:
+        description: Kernel profile to inspect or rehearse
+        type: choice
+        default: original
+        options: [original, diagnostic]
       build_id:
-        description: Numeric ID of a successful original Nova kernel build
+        description: Successful Nova kernel run for this profile
         required: true
         type: string
       check_id:
@@ -30,6 +35,7 @@ jobs:
       attestations: read
     env:
       NOVA_BUILD_ID: ${{ inputs.build_id }}
+      NOVA_VARIANT: ${{ inputs.variant }}
       CHECK_ID: ${{ inputs.check_id }}
       PYTHONUNBUFFERED: '1'
       PYTHONDONTWRITEBYTECODE: '1'
