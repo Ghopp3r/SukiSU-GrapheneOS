@@ -79,6 +79,6 @@ export async function run(core) {
     if (status.code !== 0) throw Error(`Owner packaging stopped: ${JSON.stringify(status)}`);
   } finally {
     await new Promise(resolve => server.close(resolve));
-    await fs.unlink(socket);
+    await fs.rm(socket, {force: true});
   }
 }

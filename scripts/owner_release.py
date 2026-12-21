@@ -76,8 +76,9 @@ def select(top):
 
 def verify_trust(top):
     trust = top / "trust"
-    run("avbroot", "key", "encode-avb", "-k", trust / "avb.pem", "-o", trust / "roundtrip.pkmd")
-    require(sha(trust / "roundtrip.pkmd") == sha(trust / "avb.pkmd"), "AVB public key mismatch")
+    run("avbroot", "key", "decode-avb", "-k", trust / "avb.pkmd", "-o", trust / "roundtrip.pem")
+    require((trust / "roundtrip.pem").read_bytes() == (trust / "avb.pem").read_bytes(),
+            "AVB public key mismatch")
     cert_key = run("openssl", "x509", "-in", trust / "ota.crt", "-pubkey", "-noout", capture=True)
     require(cert_key == (trust / "ota.pem").read_bytes(), "OTA certificate/key mismatch")
     run("openssl", "x509", "-in", trust / "ota.crt", "-checkend", "0", "-noout")
