@@ -2,6 +2,19 @@
 
 [Home](../README.md) · [Pinned patch](../config/nova-diagnostic.patch) · [Expected hashes](../config/diagnostic.json)
 
+## Verified build for 2026121600
+
+The [preflight](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50874662494) and [kernel and provenance jobs](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50876555936) passed on [e0c26d6](https://github.com/Ghopp3r/SukiSU-GrapheneOS/commit/e0c26d6fcef7f8dcf3a9f1ed0a307094d80ece56). The [artifact](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50876555936/artifacts/17476403123) contains the diagnostic kernel and matching modules. It has not been booted on hardware.
+
+| Downloaded object | SHA-256 |
+| --- | --- |
+| Inner kernel archive | `c7af0e7b0b7304d0e8b24331fbbf5be3adae185f73b716d3b1389b30d14ce88e` |
+| Image.lz4 | `9dce8d16801a9db66811f8074bbf3575440f3777ae7bc9a1b321dcc8f9dcacb7` |
+
+Independent review verified provenance, 1,042 upstream entries, the exact diagnostic delta and 403 module signatures. All 66 event names occur in the kernel. The 6,890 configuration settings and 11 board and driver configuration files match the [original Nova build](sukisu-2026121600.md). Both builds have the same Linux release string, so use the image hash and signed OTA identity to distinguish them. Keep each kernel paired with its own modules.
+
+## Reproduce the build
+
 Use **SukiSU build** on main with **variant = diagnostic** and a blank check ID. Review the receipt, source hashes and generated configuration. Use that inspection ID with the same commit and variant to compile on GitHub Actions. The default original profile remains separate.
 
 The patch adds 66 numeric counters to the reviewed Nova source. No new device node, debug shell, signing identity or policy exception is required. It keeps the original descriptor flags, signature checks, feature selection and Manager APK. The diagnostic source inventory covers eleven edited C files and one new header. CI checks every resulting hash and reverses the patch on a staging copy to verify the original bytes. The artifact includes the exact compiled sources and diagnostic patch.
