@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Disposable, rootless OTA round trip. No owner key inputs or release export."""
+"""Disposable OTA round trip without Magisk. No owner key inputs or release export."""
 
 import os
 import secrets
@@ -20,7 +20,8 @@ TEST_PASS = "EPHEMERAL_OTA_TEST_PASSWORD"
 
 def hosted():
     runner_root()
-    require(os.environ.get("GITHUB_WORKFLOW") == "OTA compatibility", "Unexpected workflow")
+    require(os.environ.get("GITHUB_WORKFLOW") in ("OTA compatibility", "SukiSU OTA compatibility"),
+            "Unexpected workflow")
     require(os.environ.get("CHECK_ID", "").isdigit(), "Missing input inspection ID")
     require("GH_TOKEN" not in os.environ and "GITHUB_TOKEN" not in os.environ,
             "Remove GitHub credentials before starting the trial")
@@ -124,7 +125,7 @@ def run_trial(top, pins, official, original_info, original_meta, bundle, install
         _, control, a, apk = make_package(top, pins, official, keys, "control")
         compare_targets(original_info, control, CORE)
         check_avb(original_meta, a, CORE)
-        print("Creating the candidate with the attested clean kernel and matching modules")
+        print("Creating the candidate with the attested kernel and matching modules")
         ota, candidate, b, apk2 = make_package(top, pins, official, keys, "candidate", replacements)
         require(apk == apk2, "Custota changed between test packages")
         delta = compare_targets(control, candidate, {*REPLACED, "vbmeta"})
@@ -140,7 +141,7 @@ def run_trial(top, pins, official, original_info, original_meta, bundle, install
                 "Identical control should already be current")
         sizes = {p: {"control": control.targets[p][0], "candidate": candidate.targets[p][0]}
                  for p in REPLACED}
-        summary(f"### Rootless round trip passed\n\nBoth full OTAs passed verification. "
+        summary(f"### OTA round trip passed\n\nBoth full OTAs passed verification. "
                 f"The only changed partitions relative to the test control were "
                 f"{', '.join(delta)}.\n\nThe full candidate contained the expected 386 "
                 "module copies. Both Custota signatures and all seven ranges per ZIP passed. "

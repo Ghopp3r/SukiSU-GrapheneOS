@@ -25,6 +25,6 @@ The archive contains the kernel, matching signed drivers, the original driver an
 
 ## Updates and signing
 
-The existing clean baseline remains a separate control. A Nova archive cannot pass the clean baseline verifier or automatically enter the clean OTA workflow. A separate OTA validation is necessary after a successful Nova build. Any firmware intended for an already locked phone must eventually use that phone's existing AVB and OTA trust anchors. Those keys remain local.
+The existing clean baseline remains a separate control. A Nova archive cannot pass the clean baseline verifier or automatically enter the clean OTA workflow. Use the separate [Nova OTA validation](sukisu-ota.md) after a successful Nova build. Any firmware intended for an already locked phone must eventually use that phone's existing AVB and OTA trust anchors. Those keys remain local.
 
 This work does not establish successful boot, root grants, Custota installation, snapshot merge or data retention on hardware.

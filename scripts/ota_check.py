@@ -25,8 +25,8 @@ from ota_trial import run_trial
 PATH = ".github/workflows/ota.yml"
 
 
-def check_inspection(record, workflow_id, commit):
-    require(record["workflow_id"] == workflow_id and record["path"] == PATH,
+def check_inspection(record, workflow_id, commit, path=PATH):
+    require(record["workflow_id"] == workflow_id and record["path"] == path,
             "Expected an OTA compatibility run")
     require(record["event"] == "workflow_dispatch" and record["head_branch"] == "main"
             and record["head_sha"] == commit, "Repeat the input inspection on this commit")
@@ -46,12 +46,14 @@ def request(lock, archive, build):
     }
 
 
-def prior_check(check_id, expected):
+def prior_check(check_id, expected, workflow_file="ota.yml", prefix="ota-inputs"):
     require(re.fullmatch(r"[1-9][0-9]{0,18}", check_id), "Expected a numeric inspection ID")
-    workflow = compare.api("workflows/ota.yml")
+    require(workflow_file in ("ota.yml", "sukisu_ota.yml"), "Unexpected OTA workflow")
+    workflow = compare.api("workflows/" + workflow_file)
     record = compare.api(f"runs/{check_id}")
-    check_inspection(record, workflow["id"], expected["repository_commit"])
-    name = f"ota-inputs-{check_id}-{record['run_attempt']}"
+    check_inspection(record, workflow["id"], expected["repository_commit"],
+                     ".github/workflows/" + workflow_file)
+    name = f"{prefix}-{check_id}-{record['run_attempt']}"
     items = compare.api(f"runs/{check_id}/artifacts")["artifacts"]
     match = [a for a in items if a["name"] == name and not a["expired"]]
     require(len(match) == 1, "Select an unexpired inspection, not a rehearsal")

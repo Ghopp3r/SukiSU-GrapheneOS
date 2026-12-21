@@ -50,6 +50,7 @@ For the initial reference, the 403 modules split into 310 Pixel drivers and 93 c
 | Test a clean kernel against an actual OTA and Custota | [Inspect inputs and rehearse](docs/ota.md) |
 | Compare Nova source versions without building them | [Review Nova](docs/nova.md) |
 | Inspect and build the original Nova driver | [SukiSU build](docs/sukisu-build.md) |
+| Verify a Nova build against the real OTA and Custota | [Nova OTA validation](docs/sukisu-ota.md) |
 | Review and adopt a proposed profile | [Update guide](docs/updates.md) |
 | Understand which revisions and files are trusted | [Source notes](docs/sources.md) |
 | Check the archive and signing certificate | [Artifact guide](docs/artifacts.md) |
