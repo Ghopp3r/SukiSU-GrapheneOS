@@ -22,6 +22,8 @@ The update workflow reads the public [kodiak stable channel](https://releases.gr
 
 Commit the reviewed lock and documentation together. Run [Preflight](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/preflight.yml) on the new `main` commit before selecting [Build baseline](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml). A result from a previous commit is rejected.
 
+If you plan to rehearse the full OTA, review [the separate public OTA pins](../config/ota.json) in the same change. The [OTA workflow](ota.md) requires a matching release. It only accepts a clean, attested baseline and never publishes firmware.
+
 ## When upstream changes its signing keys
 
 Follow the [official verification procedure](https://grapheneos.org/build) and independently authenticate the new signer list. Review the change to `config/trust.json` separately. Never accept a new digest solely because a download supplied it.

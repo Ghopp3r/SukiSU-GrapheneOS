@@ -9,7 +9,7 @@
 [First verified build](docs/baseline-2026121600.md) · [Run a check](#run-a-check) · [Review Nova](docs/nova.md) · [Inspect a bundle](docs/artifacts.md) · [Updates](docs/updates.md)
 
 > [!IMPORTANT]
-> This is an independent research project. The first target is a **clean reference build**. It contains no SukiSU, SUSFS or KPM. Nothing here flashes a phone, produces an installable OTA or changes a bootloader. Never flash individual files from an Actions artifact.
+> This is an independent research project. The **clean reference build** contains no SukiSU, SUSFS or KPM. The optional OTA rehearsal uses temporary test keys and exports only a report. No workflow touches a phone or produces a release for installation. Never flash individual files from an Actions artifact.
 
 ## Current target
 
@@ -45,6 +45,7 @@ For the initial reference, the 403 modules split into 310 Pixel drivers and 93 c
 | I want to… | Start here |
 | --- | --- |
 | Check for a newer stable release | [Check for updates](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml) |
+| Test a clean kernel against an actual OTA and Custota | [Inspect inputs and rehearse](docs/ota.md) |
 | Compare Nova source versions without building them | [Review Nova](docs/nova.md) |
 | Review and adopt a proposed profile | [Update guide](docs/updates.md) |
 | Understand which revisions and files are trusted | [Source notes](docs/sources.md) |

@@ -1,0 +1,67 @@
+{
+  "device": "kodiak",
+  "release": "2026121600",
+  "ota_sha256": "7ab7f304112c2ac040ff574fe3d1660e2f27a2691f21dcbe3a8d9c8884e4b9df",
+  "ota_bytes": 2289627518,
+  "upstream_avb_sha256": "304c28314919ed32bf0aaccbe20b1c4ab88f5a46b3585ee09825946c8e74ef24",
+  "upstream_cert_sha256": "f070b27fbeefb39f6a23a34a07fb21ca70fb22637412ae9331660f3d29f78cc7",
+  "setup_commit": "79bc53b7ef168ecc40c26435f312aee7f5498146",
+  "setup_sha256": "c5432b5f7497315a7c04900af0632567e1e42a5e8c8563141c0be594382de75c",
+  "packages": [
+    {
+      "project": "avbroot",
+      "version": "3.41.1",
+      "tool": "avbroot",
+      "sha256": "caff9f4e0cf35a10d5df4672b2f62b406b4328846a32ea8126bf57a71e440bc4",
+      "signature_sha256": "9096ee247fdea052af52b020e43a768f530bfafb61881b49806a77ad55a2abcc"
+    },
+    {
+      "project": "afsr",
+      "version": "2.2.0",
+      "tool": "afsr",
+      "sha256": "541591ebcc993d21a013ccec089e7da7114c094947cfa885967d66c610896a9c",
+      "signature_sha256": "7bfb52a56d9192925ab114e7be8c001b2deb36869f65ca8abd44fc78ba9a9302"
+    },
+    {
+      "project": "Custota",
+      "version": "6.13",
+      "tool": "custota-tool",
+      "sha256": "cc2ff6f306524df35fa83bb2d3d5157e91acdfdd7286d11650cedff9fd7b4456",
+      "signature_sha256": "2723f0535cf11a553266d3c238e0b1af2e8fad65977dea2b6c0ca61d8a1ad16f"
+    },
+    {
+      "project": "Custota",
+      "version": "6.13",
+      "tool": null,
+      "sha256": "417fa119dffa6cf925454cabeff3906241b59958607824843bb56744ef41b095",
+      "signature_sha256": "0e65ca08bb766d1268453f04c9ddabfc320212fccf19012ae875eac9b53e3790"
+    },
+    {
+      "project": "OEMUnlockOnBoot",
+      "version": "1.4",
+      "tool": null,
+      "sha256": "052db77e35c5e0e352dce0a7dc8c67f6344d32977f34a992636a32f20df39e6d",
+      "signature_sha256": "7d15ca6498667cbf55422553a23ae487ddc4d0fc89b8fdef6cbc08d25a21a286"
+    }
+  ],
+  "unused_modules": [
+    "apc_irm_test.ko",
+    "cdev_helper_test.ko",
+    "devfreq_tj_cdev_test.ko",
+    "google-role-sw-kunit.ko",
+    "google-vdu-test.ko",
+    "google_da918x_bcl_test.ko",
+    "google_gdmc_dhub_test.ko",
+    "google_gem_test.ko",
+    "google_max77779_bcl_irq_test.ko",
+    "google_uclamp_cdev_test.ko",
+    "gs_domain_idle_test.ko",
+    "mbfs_api_test.ko",
+    "mbfs_kunit_test.ko",
+    "powercap_test.ko",
+    "thermal_cpm_mbox_test.ko",
+    "thermal_helper_test.ko",
+    "thermal_stats_test.ko",
+    "towerci_test.ko"
+  ]
+}
