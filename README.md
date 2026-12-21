@@ -6,7 +6,7 @@
 [![Build baseline](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml)
 [![Check for updates](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml)
 
-[Nova results](docs/sukisu-2026121600.md) · [Clean kernel](docs/baseline-2026121600.md) · [Clean OTA](docs/ota-2026121600.md) · [Run a check](#run-a-check) · [Updates](docs/updates.md)
+[Owner OTA](docs/owner-2026121600.md) · [Nova results](docs/sukisu-2026121600.md) · [Clean kernel](docs/baseline-2026121600.md) · [Run a check](#run-a-check) · [Updates](docs/updates.md)
 
 > [!IMPORTANT]
 > This is an independent project. The **clean reference build** contains no SukiSU, SUSFS or KPM. Rehearsals use test keys and export reports. The separate [owner workflow](docs/owner-signing.md) prepares an OTA using a local signer and a prior full test. No workflow touches a phone. Individual kernel files and test packages are not installable releases.
@@ -26,7 +26,9 @@
 
 **OTA rehearsal** · [Run 50796256338](docs/ota-2026121600.md) verified two full test packages, both Custota signatures and all 386 driver placements. The result covers package contents only. Hardware boot and installation remain untested.
 
-**Original Nova** · [Build and OTA results](docs/sukisu-2026121600.md) passed: unchanged upstream driver, no SUSFS, 403 verified module signatures and a complete Custota rehearsal with 386 driver placements. The kernel archive has GitHub provenance. No owner-signed Nova OTA or hardware test has been completed.
+**Original Nova** · [Build and OTA results](docs/sukisu-2026121600.md) passed: unchanged upstream driver, no SUSFS, 403 verified module signatures and a complete Custota rehearsal with 386 driver placements. The kernel archive has GitHub provenance.
+
+**Owner-signed OTA** · [Package and independent verification](docs/owner-2026121600.md) passed using the existing owner signing identities. Firmware assembly ran on Actions; private keys remained local. The installable package has not been tested on the phone.
 
 ## Run a check
 

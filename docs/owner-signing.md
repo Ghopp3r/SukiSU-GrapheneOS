@@ -2,6 +2,8 @@
 
 [Home](../README.md) · [Verified Nova input](sukisu-2026121600.md) · [Security model](../SECURITY.md)
 
+The [2026121600 owner package](owner-2026121600.md) passed the full workflow and independent post-download verification. Its report identifies the exact source commit and package hashes.
+
 The **Owner OTA** workflow assembles the firmware on GitHub Actions from an already verified Nova kernel. Private AVB and OTA keys stay on the owner's PC. The local signer asks for their existing passphrase in an interactive terminal, checks both private keys against the recorded public identity, and serves only one reviewed workflow run.
 
 The input must be the existing GrapheneOS signing identity. Generating or enrolling a different owner key is outside this process. No phone command is part of either workflow or the local signer.
