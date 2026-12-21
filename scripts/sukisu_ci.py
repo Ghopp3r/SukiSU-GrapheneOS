@@ -3,10 +3,13 @@
 """Build original SukiSU Nova on the verified spacecraft source tree."""
 
 import json
+import hashlib
+import io
 import os
 import shutil
 import sys
 import tempfile
+import zipfile
 from pathlib import Path
 
 import reference
@@ -15,10 +18,11 @@ import sukisu_source
 from common import (
     CI_REPO, ROOT, disk, git, profile, require, run, runner_root, sha, summary, write_json,
 )
-from kernel import read_image, check_trees
+from kernel import read_image, check_trees, inspect_config
 from ota_inputs import fetch
 from package import DEVICE_FILES, copy_file
-from sukisu_verify import check_config, manager_certificate, read_config, verify_drivers
+from sukisu_verify import check_config, compare_config, manager_certificate, read_config
+from sukisu_verify import verify_drivers
 
 WORKFLOW = ".github/workflows/sukisu.yml"
 
@@ -51,6 +55,21 @@ def authorize(run_id):
     name = f"nova-preflight-{run_id}-{record['run_attempt']}"
     artifacts = [a for a in api(f"runs/{run_id}/artifacts")["artifacts"] if a["name"] == name]
     require(len(artifacts) == 1 and not artifacts[0]["expired"], "Missing Nova preflight report")
+    meta = artifacts[0]
+    require(meta["size_in_bytes"] < 1024 ** 2, "Unexpected inspection artifact size")
+    options = []
+    if b"--allow-escape-sequences" in run("gh", "api", "--help", capture=True):
+        options.append("--allow-escape-sequences")
+    raw = run("gh", "api", *options,
+              f"repos/{CI_REPO}/actions/artifacts/{meta['id']}/zip", capture=True)
+    require("sha256:" + hashlib.sha256(raw).hexdigest() == meta["digest"],
+            "Inspection artifact checksum mismatch")
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        require(archive.getinfo("nova-preflight.json").file_size < 8192, "Oversize receipt")
+        saved = json.loads(archive.read("nova-preflight.json"))
+    require(all(saved.get(k) == v for k, v in receipt().items())
+            and saved["inspection_only"] and saved["run_id"] == run_id,
+            "Inspection receipt does not describe these inputs")
     summary(f"### Prior inspection verified\n\nRun {run_id} matches this commit.")
 
 
@@ -73,7 +92,9 @@ def config_preflight(top):
     configs = list(path.rglob(".config"))
     require(len(configs) == 1, "Expected one generated GKI configuration")
     cfg = configs[0].read_text()
-    check_config(cfg)
+    reference_image = top / "reference/grapheneos/spacecraft/Image.lz4"
+    _, original = inspect_config(read_image(reference_image))
+    compare_config(original, cfg)
     (top / "nova-generated.config").write_text(cfg)
     sukisu_source.verify(top)
     summary("### Nova preflight passed\n\nKleaf includes the original driver and UAPI. "
@@ -116,6 +137,8 @@ def export(top):
     original_cfg = (top / "nova-generated.config").read_text()
     # The complete final protection policy is checked again from the compressed image.
     check_config(original_cfg)
+    _, reference_cfg = inspect_config(read_image(ref / "Image.lz4"))
+    delta = compare_config(reference_cfg, cfg)
     cert = work / "bazel-bin/common/kernel_aarch64/certs/signing_key.x509"
     require(cert.read_bytes() in image and (dist / "Image").read_bytes() == image,
             "Wrong compressed image or signing certificate")
@@ -136,8 +159,6 @@ def export(top):
         copy_file(dist / name, out / name)
     for src, dest in [
         (cert, "module-signer.x509"),
-        (top / "sukisu-source.zip", "sukisu-source.zip"),
-        (top / p["manager"]["name"], p["manager"]["name"]),
         (ROOT / "config/sukisu.json", "sukisu.json"),
         (ROOT / "config/kodiak.json", "kodiak.json"),
         (top / "resolved.xml", "sources.xml"),
@@ -145,6 +166,17 @@ def export(top):
         (ROOT / "LICENSE", "LICENSE"),
     ]:
         shutil.copyfile(src, out / dest)
+    # Ship the complete compiled driver source and UAPI, with their original licenses.
+    # The official Manager stays at its upstream release location.
+    source = work / "SukiSU"
+    for directory in ("kernel", "uapi"):
+        shutil.copytree(source / directory, out / "source" / directory, symlinks=True)
+    shutil.copyfile(source / "LICENSE", out / "source/LICENSE")
+    write_json(out / "manager.json", {
+        **p["manager"],
+        "url": f"https://github.com/{p['repository']}/releases/download/"
+               f"{p['manager']['release']}/{p['manager']['name']}",
+    })
     (out / "kernel.config").write_text(cfg)
     patch = run("git", "-C", work / "common", "diff", "--binary", capture=True)
     (out / "integration.patch").write_bytes(patch)
@@ -156,9 +188,10 @@ def export(top):
         "run_attempt": os.environ["GITHUB_RUN_ATTEMPT"],
         "built_image_sha256": sha(out / "Image.lz4"), "module_signer_sha256": sha(cert),
         "no_susfs": True, "no_kpm": True, "source_files_unchanged": True,
+        "configuration_changes": delta,
         "flashable": False, "hardware_tested": False,
     })
-    files = sorted(f for f in out.rglob("*") if f.is_file())
+    files = sorted(f for f in out.rglob("*") if f.is_file() and not f.is_symlink())
     (out / "SHA256SUMS").write_text("".join(
         f"{sha(f)}  {f.relative_to(out).as_posix()}\n" for f in files))
     run("sha256sum", "--check", "--quiet", "SHA256SUMS", cwd=out)

@@ -50,6 +50,14 @@ def check_config(cfg):
     return parsed
 
 
+def compare_config(reference, integrated):
+    expected, actual = values(reference), check_config(integrated)
+    changed = {k for k in expected.keys() | actual.keys() if expected.get(k) != actual.get(k)}
+    require(changed <= pins()["settings"].keys(),
+            f"Unexpected changes outside Nova configuration: {sorted(changed)}")
+    return {k: actual.get(k, "n") for k in sorted(changed)}
+
+
 def manager_certificate(apk):
     """Parse the certificate inside the v2 block after apksigner verifies the APK."""
     raw = apk.read_bytes()

@@ -21,7 +21,7 @@ GrapheneOS' normal source stamping marks the integrated common kernel as dirty. 
 3. Run it again on the same commit, with that inspection's run ID. The inputs are checked again before compilation.
 4. Require both the build and provenance jobs to pass. If a stage fails, review the first error before any new build.
 
-The archive contains the kernel, matching signed drivers, official Manager APK, original source ZIP, exact integration diff and public module certificate. Owner AVB and OTA keys are not build inputs. No workflow flashes or contacts a phone.
+The archive contains the kernel, matching signed drivers, the original driver and UAPI sources with their licenses, the integration diff and the public module certificate. The Manager's verified download link, checksum and certificate details are recorded in `manager.json`. Owner AVB and OTA keys are not build inputs. No workflow flashes or contacts a phone.
 
 ## Updates and signing
 

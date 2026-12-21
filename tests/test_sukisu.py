@@ -10,7 +10,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from common import TRUST
 from sukisu_source import integration_text, pins, unpack_source, verify_source
-from sukisu_verify import check_config, values
+from sukisu_verify import check_config, compare_config, values
 
 
 class IntegrationTests(unittest.TestCase):
@@ -42,6 +42,13 @@ class IntegrationTests(unittest.TestCase):
     def test_duplicate_options(self):
         with self.assertRaises(ValueError):
             values("CONFIG_KSU=y\n# CONFIG_KSU is not set\n")
+
+    def test_no_unrequested_changes(self):
+        original = "".join(f"CONFIG_{n}=y\n" for n in TRUST["required_settings"])
+        configured = original + "CONFIG_KSU=y\nCONFIG_KSU_MANUAL_SU=y\n"
+        self.assertEqual(compare_config(original, configured)["KSU"], "y")
+        with self.assertRaises(ValueError):
+            compare_config(original, configured + "CONFIG_DEBUG_KERNEL=y\n")
 
     def test_github_zip_without_posix_type(self):
         pin = pins()
