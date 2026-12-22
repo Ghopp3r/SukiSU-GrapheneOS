@@ -36,11 +36,15 @@ def download(url, limit=1048576):
     return retry_transfer(read, url)
 
 
-def stable():
+def channel():
     fields = download("https://releases.grapheneos.org/kodiak-stable", 1024).decode().split()
     require(len(fields) == 4 and fields[2:] == ["kodiak", "stable"], "Invalid stable channel")
     require(re.fullmatch(RELEASE, fields[0]) and fields[1].isdigit(), "Invalid channel fields")
-    return fields[0]
+    return fields[0], int(fields[1])
+
+
+def stable():
+    return channel()[0]
 
 
 def verify_platform(xml, expected):
@@ -101,9 +105,9 @@ def verify(top, lock):
             f"Pixel {pixel} · Common {common} · {sum(facts['module_counts'].values())} modules")
 
 
-def candidate(top, lock):
+def candidate(top, lock, *, release=None):
     """Read-only release discovery. The output cannot trigger a build."""
-    release = stable()
+    release = release or stable()
     platform, prebuilts = official(top, release)
     facts, px, base = observe(top / "reference/grapheneos/spacecraft")
     pixel = resolve("kernel_pixel", px)
@@ -125,3 +129,4 @@ def candidate(top, lock):
     if not changes:
         changes = ["The checked-in profile matches stable."]
     summary("### Candidate profile · review only\n\n" + "\n".join(changes))
+    return data

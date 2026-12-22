@@ -66,6 +66,13 @@ def profile():
     return validate(json.loads(PROFILE.read_text(encoding="utf-8")))
 
 
+def same_kernel_inputs(old, new):
+    """Only platform tag changes may reuse a reviewed release kernel."""
+    validate(old)
+    validate(new)
+    return all(old[k] == new[k] for k in old if k not in ("platform_commit", "os_release"))
+
+
 def runner_root():
     """Never start a source sync or build on the maintainer's machine."""
     for name, value in {

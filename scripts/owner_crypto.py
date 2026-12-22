@@ -80,6 +80,15 @@ def linux_path(path):
     return "/mnt/" + resolved.drive[0].lower() + resolved.as_posix()[2:]
 
 
+def read_custota(config, path):
+    arguments = [config["custota_tool"], "show-csig", "-i", linux_path(path),
+                 "-c", linux_path(config["ota_certificate"]), "-r"]
+    args = ["wsl.exe", "-d", "Ubuntu", "--", *arguments] if os.name == "nt" else arguments
+    result = subprocess.run(args, capture_output=True, timeout=60, check=False)
+    require(result.returncode == 0, "The original Custota tool rejected the CMS signature")
+    return result.stdout
+
+
 def custota_signature(config, metadata, password, workspace):
     # Custota uses CMS SignedData with encapsulated JSON and signed SHA-256 attributes.
     # OpenSSL performs the standard signing operation; the unmodified Custota tool verifies it.
@@ -92,10 +101,5 @@ def custota_signature(config, metadata, password, workspace):
                                   "-signer", config["ota_certificate"],
                                   "-inkey", config["ota_private"], "-passin", "stdin"], password)
         target.write_bytes(signed)
-        arguments = [config["custota_tool"], "show-csig", "-i", linux_path(target),
-                     "-c", linux_path(config["ota_certificate"]), "-r"]
-        args = ["wsl.exe", "-d", "Ubuntu", "--", *arguments] if os.name == "nt" else arguments
-        result = subprocess.run(args, capture_output=True, timeout=60, check=False)
-        require(result.returncode == 0 and result.stdout == metadata,
-                "The original Custota tool rejected the CMS signature or content")
+        require(read_custota(config, target) == metadata, "Signed Custota content changed")
         return signed

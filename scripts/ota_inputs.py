@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tomllib
 import zipfile
+from datetime import date
 
 from common import COMMIT, DIGEST, ROOT, profile, require, run, sha
 
@@ -19,6 +20,11 @@ def settings():
     require((pins["device"], pins["release"]) == (lock["device"], lock["os_release"]),
             "Review the official OTA pins for this kernel release first")
     require(re.fullmatch(COMMIT, pins["setup_commit"]), "Bad setup revision")
+    require(date.fromisoformat(pins["security_patch"]).isoformat() == pins["security_patch"],
+            "Invalid security patch level")
+    require(all(type(pins[k]) is int and pins[k] > 0
+                for k in ("timestamp", "rollback_index", "ota_bytes", "partition_count")),
+            "Review the signed release metadata")
     for key in ("ota", "upstream_avb", "upstream_cert", "setup"):
         require(re.fullmatch(DIGEST, pins[key + "_sha256"]), f"Bad {key} digest")
     return pins
@@ -97,7 +103,7 @@ def requirements(setup):
     return "\n".join(lines) + "\n"
 
 
-def prepare_tools(top, pins):
+def prepare_tools(top, pins, *, verifier_only=False):
     archive = top / "setup.zip"
     commit = pins["setup_commit"]
     fetch(f"https://codeload.github.com/chenxiaolong/my-avbroot-setup/zip/{commit}",
@@ -109,6 +115,8 @@ def prepare_tools(top, pins):
     tools = top / "bin"
     tools.mkdir()
     for p in pins["packages"]:
+        if verifier_only and p["tool"] != "avbroot":
+            continue
         name = tool_name(p)
         base = f"https://github.com/chenxiaolong/{p['project']}/releases/download/v{p['version']}"
         fetch(f"{base}/{name}", top / name, p["sha256"])
@@ -124,6 +132,9 @@ def prepare_tools(top, pins):
             print(version)
     require(len(pins["packages"]) == 5, "Unexpected tool inventory")
     os.environ["PATH"] = str(tools) + os.pathsep + os.environ["PATH"]
+    require((tools / "avbroot").is_file(), "Missing verified OTA tool")
+    if verifier_only:
+        return
     req = top / "requirements.txt"
     req.write_text(requirements(setup))
     run(sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check",
@@ -136,6 +147,12 @@ def public_ota(top, pins):
     ota = top / name
     fetch("https://releases.grapheneos.org/" + name, ota, pins["ota_sha256"], pins["ota_bytes"])
     require(ota.stat().st_size == pins["ota_bytes"], "Official OTA size mismatch")
+    authenticate_ota(top, pins, ota)
+    return ota
+
+
+def authenticate_ota(top, pins, ota):
+    """Verify signatures against existing pins before trusting new package metadata."""
     avb, cert = top / "official.pkmd", top / "official.crt"
     run("avbroot", "ota", "extract", "-n", "-i", ota, "--public-key-avb", avb,
         "--cert-ota", cert)
@@ -143,4 +160,3 @@ def public_ota(top, pins):
             "Official verification key mismatch")
     run("avbroot", "ota", "verify", "-i", ota, "--public-key-avb", avb,
         "--cert-ota", cert, timeout=900)
-    return ota

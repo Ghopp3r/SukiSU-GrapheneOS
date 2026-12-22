@@ -2,7 +2,7 @@
 
 **Pixel 11 Pro XL** · `kodiak` · GrapheneOS `2026121600` · Linux `6.18.67` · Custota `6.13`
 
-[Build the kernel](docs/release.md) · [Verify the OTA](docs/sukisu-ota.md) · [Sign locally](docs/owner-signing.md) · [Update guide](docs/updates.md)
+[Kernel](docs/release.md) · [OTA checks](docs/sukisu-ota.md) · [Signing](docs/owner-signing.md) · [Custota](docs/custota.md) · [Security updates](docs/updates.md)
 
 An independent, owner-signed build for one Pixel model. GitHub Actions compiles the kernel and assembles the OTA. The owner keeps the private signing keys locally and installs updates through a Custota folder.
 
@@ -26,6 +26,6 @@ Use the **`release`** profile. It includes the startup fix without diagnostic co
 1. [Check stable](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml) and review the [pinned sources](docs/sources.md).
 2. [Stage and approve the release kernel](docs/release.md). Verify the attested archive.
 3. [Rehearse the full update](docs/sukisu-ota.md), then complete the [signing pilot and owner build](docs/owner-signing.md).
-4. Follow the [local Custota update guide](docs/updates.md). Keep a current backup off the phone.
+4. Receive the encrypted result and follow the [local Custota guide](docs/custota.md). Keep a current backup off the phone.
 
 [Security](SECURITY.md) · [Troubleshooting](docs/troubleshooting.md) · [Build history](docs/history.md) · [License](LICENSE)

@@ -11,7 +11,7 @@ import tempfile
 import zipfile
 from pathlib import Path, PurePosixPath
 
-from common import CI_REPO, COMMIT, ROOT, profile, require, run, sha
+from common import CI_REPO, COMMIT, ROOT, profile, require, run, same_kernel_inputs, sha, validate
 from diagnose_nova import verify_markers
 from kernel import split_module, verify_module
 from package import DEVICE_FILES
@@ -70,7 +70,19 @@ def check_patch(files, info, integrity, name):
     return effective(integrity["source"], changes)
 
 
-def content(archive, *, selected_profile="original"):
+def compatible_kernel(data, current, name, allow_reuse):
+    archived = validate(json.loads(data))
+    if archived != current:
+        require(allow_reuse and name == "release" and archived["os_release"] < current["os_release"]
+                and same_kernel_inputs(archived, current),
+                "Kernel inputs or signed prebuilts changed. Build a fresh kernel.")
+    else:
+        require(sha(ROOT / "config/kodiak.json") == hashlib.sha256(data).hexdigest(),
+                "Unexpected kernel lock bytes")
+    return archived
+
+
+def content(archive, *, selected_profile="original", allow_reuse=False):
     require(selected_profile in VARIANTS, "Unknown archive profile")
     files = {}
     links = {}
@@ -105,7 +117,10 @@ def content(archive, *, selected_profile="original"):
     require(actual == expected, "File checksum mismatch")
     pin = pins()
     require(json.loads(files["sukisu.json"]) == pin, "Different driver inputs")
-    require(json.loads(files["kodiak.json"]) == profile(), "Different kernel inputs")
+    bound = compatible_kernel(files["kodiak.json"], profile(), selected_profile, allow_reuse)
+    if allow_reuse:
+        expected_name = f"kodiak-{bound['os_release']}-{VARIANTS[selected_profile]}.tar.zst"
+        require(archive.name == expected_name, "Archive name and source release disagree")
     fixed = {*DEVICE_FILES, "SHA256SUMS", "build.json", "kernel.config", "LICENSE",
              "README.md", "module-signer.x509", "kodiak.json", "sukisu.json", "sources.xml",
              "manager.json", "integration.patch", "sukisu_defconfig", "source-integrity.json"}
@@ -123,7 +138,7 @@ def content(archive, *, selected_profile="original"):
             and info["module_signer_sha256"] == actual["module-signer.x509"]
             and info["nova_commit"] == pin["commit"]
             and info["nova_lock"] == sha(ROOT / "config/sukisu.json")
-            and info["kernel_lock"] == sha(ROOT / "config/kodiak.json")
+            and info["kernel_lock"] == actual["kodiak.json"]
             and len(modules) == info["module_signatures"] == 403, "Build report mismatch")
     integrity = json.loads(files["source-integrity.json"])
     require(integrity["commit"] == pin["commit"]

@@ -1,16 +1,16 @@
 # Verify Nova with the real OTA
 
-[Home](../README.md) · [Build Nova](sukisu-build.md) · [SukiSU OTA compatibility](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/sukisu_ota.yml) · [Shared OTA checks](ota.md)
+[Home](../README.md) · [Build Nova](release.md) · [SukiSU OTA compatibility](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/sukisu_ota.yml) · [Shared OTA checks](ota.md)
 
-The [2026121600 Nova rehearsal](sukisu-2026121600.md) passed. Its report records the archive identity, checks performed, partition sizes and limits of the result.
+Use **release** throughout. The [first rehearsal](sukisu-2026121600.md) records the historical result with the original driver.
 
 This workflow takes an existing, successful Nova build. It checks the original driver source, kernel configuration, board files and every module signature against the pinned inputs. It then checks the complete official OTA for the same release. It never recompiles the kernel.
 
 ## Inspect before packaging
 
-1. Complete both jobs in **SukiSU build** and keep its numeric run ID. Select the same variant throughout the inspection, rehearsal and signing steps. The [diagnostic profile](diagnostic.md) has a separate archive and checks all event names.
+1. Use the successful kernel run ID from **SukiSU build**. A staged build uses the stage ID. An earlier release archive is eligible only under the [platform-only reuse rules](updates.md#3-decide-whether-to-rebuild).
 2. Run **SukiSU OTA compatibility** on `main`. Set **build_id** to that ID. Leave **check_id** empty.
-3. Review `inspection.json`. It must identify the expected Nova commit, all 403 signed modules, 386 OTA module placements and only the selected Nova configuration changes.
+3. Review `inspection.json`. Confirm the target OS and kernel source release, the release patch hash, the expected Nova commit, all 403 signed modules, 386 OTA module placements and only the selected Nova configuration changes.
 4. Run the same workflow on the same repository commit with the same **build_id**. Set **check_id** to the successful OTA inspection ID.
 
 The second pass uses the shared [OTA rehearsal](ota.md) with a Nova-specific archive verifier. It creates a control with the official kernel and a candidate with Nova. Both use one disposable signing identity and the pinned Custota integration. Only a JSON report leaves the runner. No test firmware or private keys are exported.
@@ -21,7 +21,7 @@ The original Nova Manager is distributed separately from the OTA. Its official d
 
 ## Locked bootloader and existing keys
 
-Three signing roles are separate:
+The verification uses three signing roles.
 
 | Role | Key used |
 | --- | --- |
@@ -31,14 +31,14 @@ Three signing roles are separate:
 
 An Actions kernel archive is not an installable update. To prepare a real update for an already locked device, packaging must retain its enrolled AVB identity and existing system and recovery OTA trust stores. Owner keys remain outside GitHub. A successful test under temporary keys does not establish that an owner-signed release is ready.
 
-The repository does not change verification flags, enroll a different key, operate a bootloader or contact a phone. The rehearsal cannot establish a successful boot, Nova initialization, Manager authorization, driver behavior, Custota installation or snapshot merge on hardware.
+The hosted workflows keep verification flags intact. They never enroll a key or operate a phone. Verify boot, Manager behavior, Custota installation and snapshot merge separately on hardware.
 
 ## Independently inspect a downloaded kernel bundle
 
 Use Python 3.14 or later with GitHub CLI, OpenSSL and `lz4`. For read-only inspection on a desktop, the Python `lz4` package can replace the `lz4` executable. Supply the original source ZIP identified by [the Nova lock](../config/sukisu.json).
 
 ```sh
-python3 -B scripts/review_sukisu.py /path/to/downloaded-artifact \
+python3 -B scripts/review_sukisu.py /path/to/downloaded-artifact --release \
   --commit FULL_BUILD_REPOSITORY_COMMIT \
   --source-zip /path/to/original-nova-source.zip
 ```

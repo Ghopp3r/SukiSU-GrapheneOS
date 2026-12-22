@@ -7,11 +7,13 @@ import os
 import struct
 import sys
 import unittest
+from functools import partial
 from pathlib import Path
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+from ota_inputs import settings
 from owner_io import range_payload
 from owner_protocol import (
     check_metadata_request,
@@ -26,6 +28,8 @@ from owner_protocol import (
 )
 from owner_release import base
 
+sample_context = partial(context, recipient="age1pq1" + "q" * 1952)
+
 
 class OwnerProtocolTests(unittest.TestCase):
     def setUp(self):
@@ -36,7 +40,8 @@ class OwnerProtocolTests(unittest.TestCase):
             "ota.crt": encoded(b"-----BEGIN CERTIFICATE-----\nfixture\n"),
             "avb.pkmd": encoded(self.pkmd),
         }
-        self.ctx = context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64)
+        self.ctx = sample_context("a" * 40, "123", "1", "b" * 32, "test", self.trust,
+                                  "456", "c" * 64)
         prefix = bytes.fromhex("3031300d060960864801650304020105000420")
         self.digest = b"d" * 32
         self.rsa = b"\x00\x01" + b"\xff" * (512 - 3 - len(prefix) - 32)
@@ -46,19 +51,19 @@ class OwnerProtocolTests(unittest.TestCase):
         struct.pack_into(">Q", header, 20, 2048)
         struct.pack_into(">I", header, 28, 7)
         struct.pack_into(">QQ", header, 64, 0, 1956)
-        struct.pack_into(">Q", header, 112, 1796428800)
+        struct.pack_into(">Q", header, 112, settings()["rollback_index"])
         self.avb = bytes(header) + self.pkmd + b"\0" * (2048 - 1956)
 
     def test_profile_bound_signing(self):
-        diag = context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64,
-                       "diagnostic")
+        diag = sample_context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64,
+                              "diagnostic")
         self.assertIn("diagnostic-456", ota_name(diag))
         self.assertNotIn("diagnostic", ota_name(self.ctx))
-        argv = context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64,
-                       "argv")
+        argv = sample_context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64,
+                              "argv")
         self.assertIn("argv-456", ota_name(argv))
-        release = context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456",
-                          "c" * 64, "release")
+        release = sample_context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456",
+                                 "c" * 64, "release")
         self.assertIn("release-456", ota_name(release))
         with self.assertRaises(ValueError):
             check_request(signature_request(argv, "avb", self.avb, self.trust),
@@ -69,8 +74,8 @@ class OwnerProtocolTests(unittest.TestCase):
             check_request(signature_request(self.ctx, "avb", self.avb, self.trust),
                           diag, self.trust)
         with self.assertRaises(ValueError):
-            context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64,
-                    "unknown")
+            sample_context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64,
+                           "unknown")
 
     def test_expected_formats(self):
         for role, data, result in (("ota", self.rsa, self.digest), ("avb", self.avb, self.avb)):
@@ -134,7 +139,7 @@ class OwnerProtocolTests(unittest.TestCase):
         with patch.dict(os.environ, {}, clear=True), self.assertRaises(ValueError):
             base()
         with self.assertRaises(ValueError):
-            context("a" * 40, "123", "2", "b" * 32, "test", self.trust, "456", "c" * 64)
+            sample_context("a" * 40, "123", "2", "b" * 32, "test", self.trust, "456", "c" * 64)
 
     def test_exact_artifact_ranges(self):
         data = b"HTTP/1.1 206 Partial Content\r\nContent-Range: bytes 3-5/10\r\n\r\nabc"

@@ -8,6 +8,8 @@ import re
 import struct
 
 from common import CI_REPO, COMMIT, DIGEST, profile, require
+from delivery import validate_recipient
+from ota_inputs import settings
 from sukisu_source import VARIANTS, pins
 
 PUBLIC_FILES = ("avb.pem", "avb.pkmd", "ota.pem", "ota.crt")
@@ -47,7 +49,8 @@ def public_trust(data):
     return result
 
 
-def context(commit, run_id, attempt, nonce, mode, trust, build_id, bundle_sha, variant="original"):
+def context(commit, run_id, attempt, nonce, mode, trust, build_id, bundle_sha, variant="original",
+            *, recipient):
     require(variant in VARIANTS, "Unknown signing variant")
     require(re.fullmatch(COMMIT, commit) and re.fullmatch(r"[0-9a-f]{32}", nonce),
             "Invalid signing session")
@@ -56,7 +59,8 @@ def context(commit, run_id, attempt, nonce, mode, trust, build_id, bundle_sha, v
     require(mode in ("test", "owner") and re.fullmatch(DIGEST, bundle_sha), "Invalid context")
     public_trust(trust)
     return {
-        "schema": 2, "repository": CI_REPO, "commit": commit, "run_id": run_id,
+        "schema": 3, "repository": CI_REPO, "commit": commit, "run_id": run_id,
+        "delivery_sha256": digest(validate_recipient(recipient).encode()),
         "variant": variant,
         "attempt": attempt, "nonce": nonce, "mode": mode, "device": profile()["device"],
         "release": profile()["os_release"], "build_id": build_id, "bundle_sha256": bundle_sha,
@@ -96,7 +100,7 @@ def check_request(item, expected, trust):
     aux = struct.unpack_from(">Q", data, 20)[0]
     require(len(data) == 256 + aux and struct.unpack_from(">I", data, 28)[0] == 7,
             "Unexpected AVB layout or algorithm")
-    require(struct.unpack_from(">Q", data, 112)[0] == 1796428800
+    require(struct.unpack_from(">Q", data, 112)[0] == settings()["rollback_index"]
             and struct.unpack_from(">II", data, 120) == (0, 0),
             "AVB rollback or verification policy changed")
     offset, size = struct.unpack_from(">QQ", data, 64)
@@ -118,7 +122,9 @@ def check_response(reply, request):
 
 def ota_name(ctx):
     ending = "mldsa65" if ctx["mode"] == "owner" else "test-only"
-    if ctx["variant"] != "original":
+    if ctx["variant"] == "release":
+        ending = f"release-{ctx['build_id']}-{ctx['run_id']}-{ending}"
+    elif ctx["variant"] != "original":
         ending = f"{ctx['variant']}-{ctx['build_id']}-{ending}"
     return f"kodiak-{ctx['release']}-sukisu-nova-{pins()['version_code']}-{ending}.zip"
 

@@ -75,7 +75,8 @@ def main():
     if task in ("prepare", "updates"):
         top.mkdir()
         if task == "updates":
-            reference.candidate(top, lock)
+            from updates import propose
+            propose(top)
             return
         disk(top, 90)
         reference.verify(top, lock)

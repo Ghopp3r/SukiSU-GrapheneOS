@@ -29,7 +29,7 @@ from diagnose_nova import verify_markers
 from kernel import inspect_config, read_image
 from ota_check import prior_check
 from ota_inputs import fetch, prepare_tools, public_ota, settings
-from ota_layout import COUNTS, root_meta, unpack_layout
+from ota_layout import COUNTS, require_release, root_meta, unpack_layout
 from ota_metadata import inspect_ota
 from ota_trial import run_trial
 from package import DEVICE_FILES
@@ -43,7 +43,7 @@ def bundle_profile():
 
 
 def selected_content(archive):
-    return content(archive, selected_profile=variant())
+    return content(archive, selected_profile=variant(), allow_reuse=variant() == "release")
 
 
 def download(top, run_id):
@@ -67,8 +67,14 @@ def download(top, run_id):
                          f"repos/{CI_REPO}/actions/artifacts/{artifact['id']}/zip",
                          capture=True, timeout=360))
     require("sha256:" + sha(path) == artifact["digest"], "Artifact checksum mismatch")
-    archive = top / f"kodiak-{profile()['os_release']}-{bundle_profile()}.tar.zst"
     with zipfile.ZipFile(path) as z:
+        name, = [n for n in z.namelist() if n != "SHA256SUMS"]
+        require(re.fullmatch(r"kodiak-20[0-9]{8}-" + re.escape(bundle_profile())
+                             + r"[.]tar[.]zst", name), "Unexpected kernel archive name")
+        archive = top / name
+        if variant() != "release":
+            require(name == f"kodiak-{profile()['os_release']}-{bundle_profile()}.tar.zst",
+                    "Only uninstrumented release kernels support platform-only updates")
         require(sorted(z.namelist()) == ["SHA256SUMS", archive.name]
                 and sum(e.file_size for e in z.infolist()) < 160 * 1024 ** 2,
                 "Unexpected outer archive contents")
@@ -137,7 +143,8 @@ def inspect_bundle(archive, dest, original, source_zip):
         (dest / "modules" / name).write_bytes(files[name])
     drivers = verify_drivers(dest / "modules", version, pem, original)
     require(all(info[k] == v for k, v in drivers.items()), "Driver metadata mismatch")
-    return {**info, "original_source_entries": entries, "board_files_match": True}
+    return {**info, "original_source_entries": entries, "board_files_match": True,
+            "kernel_source_release": json.loads(files["kodiak.json"])["os_release"]}
 
 
 def check(top):
@@ -155,8 +162,8 @@ def check(top):
         prepare_tools(folder, lock)
         official = public_ota(folder, lock)
         pkg = inspect_ota(official, lock["release"])
-        require(len(pkg.targets) == 38, "Review OTA partition count")
         original_meta = root_meta(official, folder)
+        require_release(lock, pkg, original_meta)
         reference.verify(folder, profile())
         original = folder / "reference/grapheneos/spacecraft"
         p = pins()
@@ -171,6 +178,7 @@ def check(top):
         checked = {
             "request": req, "release": lock["release"], "kernel": info["linux_release"],
             "nova_commit": info["nova_commit"],
+            "kernel_source_release": info["kernel_source_release"],
             "built_image_sha256": info["built_image_sha256"],
             "module_signer_sha256": info["module_signer_sha256"],
             "configuration_changes": info["configuration_changes"],

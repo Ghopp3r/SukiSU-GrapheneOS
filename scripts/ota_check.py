@@ -28,7 +28,7 @@ from common import (
     write_json,
 )
 from ota_inputs import prepare_tools, public_ota, settings
-from ota_layout import COUNTS, inspect_bundle, root_meta, unpack_layout
+from ota_layout import COUNTS, inspect_bundle, require_release, root_meta, unpack_layout
 from ota_metadata import inspect_ota
 from ota_trial import run_trial
 
@@ -108,8 +108,8 @@ def check(top):
         prepare_tools(folder, lock)
         official = public_ota(folder, lock)
         pkg = inspect_ota(official, lock["release"])
-        require(len(pkg.targets) == 38, "Review OTA partition count")
         original_meta = root_meta(official, folder)
+        require_release(lock, pkg, original_meta)
         reference.verify(folder, profile())
         original = folder / "reference/grapheneos/spacecraft"
         bundle = folder / "attested"

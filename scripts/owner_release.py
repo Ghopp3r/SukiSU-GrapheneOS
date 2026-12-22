@@ -7,6 +7,7 @@ import os
 import sys
 from pathlib import Path
 
+import delivery
 import reference
 import sukisu_ota
 from common import ROOT, disk, git, profile, require, run, runner_root, sha, summary, write_json
@@ -18,6 +19,7 @@ from ota_layout import (
     check_custota_system,
     custota_metadata,
     receipt,
+    require_release,
     root_meta,
     unpack_layout,
 )
@@ -66,13 +68,16 @@ def select(top):
         (folder / name).write_bytes(data)
     ctx = context(os.environ["GITHUB_SHA"], os.environ["GITHUB_RUN_ID"], "1",
                   os.environ["OWNER_NONCE"], os.environ["OWNER_MODE"], trust,
-                  os.environ["NOVA_BUILD_ID"], sha(archive), expected["variant"])
+                  os.environ["NOVA_BUILD_ID"], sha(archive), expected["variant"],
+                  recipient=os.environ["OWNER_DELIVERY_RECIPIENT"])
     if ctx["mode"] == "owner":
         pilot = os.environ["OWNER_PILOT_ID"]
         require(pilot.isdigit(), "A successful external-signing test is required")
         trial = successful_report(pilot, "owner_release.yml", f"owner-result-{pilot}")
         require(trial["context"]["commit"] == ctx["commit"]
                 and trial["context"]["variant"] == ctx["variant"]
+                and trial["context"]["delivery_sha256"] == ctx["delivery_sha256"]
+                and trial["rehearsal_id"] == reviewed
                 and trial["context"]["build_id"] == ctx["build_id"]
                 and trial["built_image_sha256"] == report["built_image_sha256"]
                 and trial["context"]["mode"] == "test"
@@ -108,10 +113,12 @@ def package(top):
     os.environ["TMPDIR"] = str(top)
     lock = settings()
     prepare_tools(top, lock)
+    delivery.tools(top / "delivery-tools")
     verify_trust(top)
     official = public_ota(top, lock)
     original_info = inspect_ota(official, lock["release"])
     original_meta = root_meta(official, top)
+    require_release(lock, original_info, original_meta)
     reference.verify(top, profile())
     original = top / "reference/grapheneos/spacecraft"
     source = top / "nova-original.zip"
@@ -178,6 +185,7 @@ def package(top):
     report = {
         "context": ctx, "verified": True, "ota_sha256": sha(ota),
         "built_image_sha256": info["built_image_sha256"],
+        "kernel_source_release": info["kernel_source_release"],
         "module_signer_sha256": info["module_signer_sha256"],
         "diagnostic_patch_sha256": info.get("patch_sha256"),
         "argv_patch_sha256": info.get("argv_patch_sha256"),
@@ -196,11 +204,9 @@ def package(top):
         "installable_package": ctx["mode"] == "owner",
     }
     write_json(target / "verification.json", report)
-    names = [ota.name, ota.name + ".csig", "kodiak.json", "verification.json"]
-    (target / "SHA256SUMS").write_text("".join(f"{sha(target / n)}  {n}\n" for n in names))
-    names.append("SHA256SUMS")
-    final = names if ctx["mode"] == "owner" else ["verification.json"]
-    upload(f"owner-result-{ctx['run_id']}", target, final, 14 if ctx["mode"] == "owner" else 1)
+    names = delivery.result_names(ota.name)
+    (target / "SHA256SUMS").write_text(delivery.subjects(target, names[:-1]), newline="\n")
+    delivery.seal(top, target, ota.name, os.environ["OWNER_DELIVERY_RECIPIENT"], ctx, upload)
     summary("### External signing verified\n\nThe complete OTA, Custota signature, public trust "
             "stores, AVB policy and all 386 module copies passed verification. "
             "Private signing keys were never present on this runner. Hardware remains untested.")

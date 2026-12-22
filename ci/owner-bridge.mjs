@@ -33,9 +33,15 @@ export async function run(core) {
             if (!/^[A-Za-z0-9_.-]+$/.test(name) || name.includes('..')) {
               throw Error('Invalid file name');
             }
-            if (!/\.(json|zip|csig|txt)$/.test(name) && name !== 'SHA256SUMS') {
-              throw Error('Unexpected public file type');
-            }
+            const pilot = process.env.OWNER_MODE === 'test';
+            const message = request.name.startsWith('owner-request-') && name === 'request.json';
+            const proof = pilot && request.name.startsWith('owner-proof-') &&
+              name === 'verification.json.age';
+            const checks = !pilot && request.name.startsWith('owner-subjects-') &&
+              name === 'subjects.txt';
+            const result = request.name.startsWith('owner-result-') &&
+              (pilot ? name === 'verification.json' : name.endsWith('.age'));
+            if (!(message || proof || checks || result)) throw Error('Unexpected export type');
             const file = path.join(base, name);
             const stat = await fs.lstat(file);
             if (!stat.isFile() || stat.isSymbolicLink() || stat.size > 4 * 1024 ** 3) {
@@ -43,7 +49,7 @@ export async function run(core) {
             }
             files.push(file);
           }
-          if (![1, 14].includes(request.days)) throw Error('Invalid retention');
+          if (request.days !== 1) throw Error('Invalid retention');
           const result = await artifact.uploadArtifact(request.name, files, base, {
             retentionDays: request.days,
             compressionLevel: 0,

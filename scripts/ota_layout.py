@@ -61,6 +61,16 @@ def root_meta(ota, top):
     }
 
 
+def require_release(pins, package, vb):
+    require(package.identity["device"] == pins["device"]
+            and package.identity["release"] == pins["release"]
+            and package.identity["patch"] == pins["security_patch"]
+            and package.identity["timestamp"] == pins["timestamp"]
+            and len(package.targets) == pins["partition_count"]
+            and vb["location"] == 0 and vb["rollback"] == pins["rollback_index"],
+            "Signed OTA differs from the reviewed release or rollback policy")
+
+
 def check_avb(left, right, delta):
     for k in ("rollback", "location"):
         require(left[k] == right[k], f"AVB {k} changed")

@@ -1,0 +1,13 @@
+{
+  "version": "1.4.0",
+  "linux-amd64": {
+    "archive_sha256": "63d2f666efd5456eff86c956449ecb322f2b6eb6c5a5af4714ebb318650867cd",
+    "age_binary_sha256": "6626cb0c408c915ed7a0142e07a372407b7026acc851ae9850bdfed17f5707af",
+    "generator_binary_sha256": "bcc001aa922dd062ebc8a83385abac101737e3cab7e7efc316097c374fabb7e3"
+  },
+  "windows-amd64": {
+    "archive_sha256": "127128b0b996b289f83515cf623665c720260cbfbb3546fbf5954e5f50b7b45f",
+    "age_binary_sha256": "9524968f96e3295ff5366c722aa60270e6833f3e4f6886660558fba34fc377a7",
+    "generator_binary_sha256": "79a2c0a7be8146525a883ce1e2614289f158bc33607e4d5d7f9b4cad6056ef43"
+  }
+}

@@ -19,6 +19,10 @@ SUFFIXES = {
     "ci": (".json", ".mjs"),
 }
 FORBIDDEN = [
+    rb"AGE-SECRET-KEY-[A-Z0-9-]{40,}",
+    rb"(?i)https?://[A-Za-z0-9.-]{2,}:[a-z0-9_~!.-]{10,}@",
+    rb"(?i)\b(?:boot_id|android_id|serial_number)[\"']?\s*[:=]\s*[\"'][A-Z0-9-]{12,}",
+    rb"(?i)\"(?:avb_private|ota_private|delivery_identity)\"\s*:\s*\"(?:[a-z]:|/)",
     rb"-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----",
     rb"\bgh[pousr]_[A-Za-z0-9]{30,}",
     rb"\bgithub_pat_[A-Za-z0-9_]{35,}",

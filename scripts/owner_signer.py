@@ -13,6 +13,7 @@ import time
 from pathlib import Path
 
 from common import CI_REPO, ROOT, git, require, write_json
+from delivery import check_pilot_delivery, local_recipient
 from owner_crypto import custota_signature, sign, trust_files, unlock_check
 from owner_io import api, artifacts, dispatch_response, run_record, small_artifact
 from owner_protocol import (
@@ -37,10 +38,11 @@ def status(folder, phase, **extra):
 def start(config, trust):
     require(api("commits/main")["sha"] == config["commit"], "Reviewed main commit changed")
     inputs = {
-        "variant": config.get("variant", "original"),
+        "variant": config["variant"],
         "build_id": config["build_id"], "rehearsal_id": config["rehearsal_id"],
         "mode": config["mode"], "pilot_id": config.get("pilot_id", ""),
         "nonce": config["nonce"], "public_trust": encoded(canonical(trust)),
+        "delivery_recipient": config["recipient"],
     }
     api("actions/workflows/owner_release.yml/dispatches", {"ref": "main", "inputs": inputs})
     title = f"Package Nova {config['mode']} {config['nonce']}"
@@ -57,7 +59,8 @@ def start(config, trust):
 def service(config, folder, trust, password):
     run_id = start(config, trust)
     ctx = context(config["commit"], run_id, "1", config["nonce"], config["mode"], trust,
-                  config["build_id"], config["bundle_sha256"], config.get("variant", "original"))
+                  config["build_id"], config["bundle_sha256"], config["variant"],
+                  recipient=config["recipient"])
     write_json(folder / "session.json", {"context": ctx, "trust": trust})
     counts = {"avb": 0, "ota": 0}
     completed = set()
@@ -100,7 +103,7 @@ def service(config, folder, trust, password):
                 status(folder, "signing-finished", run_id=run_id, counts=counts,
                        ota_sha256=item["ota_sha256"])
                 return
-        time.sleep(8)
+        time.sleep(4)
     raise TimeoutError("Signing session expired")
 
 
@@ -123,24 +126,32 @@ def main():
     folder.mkdir(parents=True)
     try:
         trust = trust_files(config, folder / "public")
-        context(config["commit"], "0", "1", config["nonce"], config["mode"], trust,
-                config["build_id"], config["bundle_sha256"], config.get("variant", "original"))
+        config["recipient"] = local_recipient(config)
+        planned = context(config["commit"], "0", "1", config["nonce"], config["mode"], trust,
+                          config["build_id"], config["bundle_sha256"], config["variant"],
+                          recipient=config["recipient"])
         require(config["rehearsal_id"].isdigit(), "Invalid rehearsal ID")
         require(api("commits/main")["sha"] == config["commit"], "Reviewed main commit changed")
         if config["mode"] == "owner":
             from owner_release import successful_report
-            pilot = config["pilot_id"]
+            pilot = config.get("pilot_id")
+            if not pilot:
+                finished = json.loads((args.config.parent / "pilot/status.json").read_bytes())
+                require(finished["phase"] == "signing-finished", "Pilot signatures incomplete")
+                pilot = config["pilot_id"] = finished["run_id"]
             require(pilot.isdigit(), "Missing external-signing pilot")
             report = successful_report(pilot, "owner_release.yml", f"owner-result-{pilot}")
             require(report["verified"] is True and report["context"]["mode"] == "test"
-                    and report["context"]["variant"] == config.get("variant", "original")
+                    and report["context"]["variant"] == planned["variant"]
+                    and report["context"]["delivery_sha256"] == planned["delivery_sha256"]
                     and report["context"]["build_id"] == config["build_id"]
                     and report["rehearsal_id"] == config["rehearsal_id"]
                     and report["context"]["commit"] == config["commit"]
                     and report["context"]["bundle_sha256"] == config["bundle_sha256"],
                     "The pilot does not cover this owner session")
+            check_pilot_delivery(config, report)
         status(folder, "ready-for-passphrase")
-        print(f"GrapheneOS {profile_release(config)} / {config.get('variant', 'original')} "
+        print(f"GrapheneOS {profile_release(config)} / {config['variant']} "
               f"/ kernel run {config['build_id']}", flush=True)
         print("Private keys stay on this PC. Firmware assembly runs on GitHub Actions.", flush=True)
         if args.fixture_pass_file:

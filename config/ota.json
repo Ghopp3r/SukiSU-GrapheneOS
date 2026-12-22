@@ -1,6 +1,10 @@
 {
   "device": "kodiak",
   "release": "2026121600",
+  "security_patch": "2026-12-05",
+  "timestamp": 1797388172,
+  "rollback_index": 1796428800,
+  "partition_count": 38,
   "ota_sha256": "7ab7f304112c2ac040ff574fe3d1660e2f27a2691f21dcbe3a8d9c8884e4b9df",
   "ota_bytes": 2289627518,
   "upstream_avb_sha256": "304c28314919ed32bf0aaccbe20b1c4ab88f5a46b3585ee09825946c8e74ef24",

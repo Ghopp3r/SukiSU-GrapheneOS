@@ -31,8 +31,10 @@ def api(endpoint, body=None, method=None):
     args = command(endpoint)
     if body is not None:
         args += ["--method", method or "POST", "--input", "-"]
-    data = subprocess.check_output(args, input=None if body is None else json.dumps(body).encode(),
-                                   timeout=90)
+        data = subprocess.check_output(args, input=json.dumps(body).encode(), timeout=90)
+    else:
+        require(method in (None, "GET"), "Only read requests can be retried")
+        data = retry_transfer(lambda: subprocess.check_output(args, timeout=90), "GitHub read")
     return json.loads(data) if data else None
 
 
@@ -55,7 +57,7 @@ def artifacts(run_id):
     return api(f"actions/runs/{run_id}/artifacts?per_page=100")["artifacts"]
 
 
-def small_artifact(meta, name):
+def small_member(meta, name):
     require(not meta["expired"] and 0 < meta["size_in_bytes"] < 128 * 1024,
             "Invalid public message size")
     data = subprocess.check_output(command(f"actions/artifacts/{meta['id']}/zip"), timeout=90)
@@ -64,7 +66,11 @@ def small_artifact(meta, name):
     with zipfile.ZipFile(io.BytesIO(data)) as z:
         require(z.namelist() == [name] and z.infolist()[0].file_size <= 65536,
                 "Unexpected public message contents")
-        return json.loads(z.read(name))
+        return z.read(name)
+
+
+def small_artifact(meta, name):
+    return json.loads(small_member(meta, name))
 
 
 def upload(name, folder, files, days=1):
@@ -96,7 +102,7 @@ def response(ctx, request_id, timeout=1800):
                 items = [a for a in artifacts(str(row["id"])) if a["name"] == name]
                 require(len(items) == 1, "Missing signature response")
                 return small_artifact(items[0], "response.json")
-        time.sleep(8)
+        time.sleep(4)
     raise TimeoutError("The local signer did not return this public response in time")
 
 
