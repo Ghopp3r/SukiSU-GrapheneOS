@@ -11,5 +11,6 @@ The reports below describe individual runs on GrapheneOS `2026121600`. Use the s
 | Nova | [Source comparison](nova.md) · [Original build](sukisu-build.md) · [First results](sukisu-2026121600.md) |
 | Original owner OTA | [Package review](owner-2026121600.md) · [First hardware test](hardware-2026121600.md) |
 | Investigation | [Diagnostic counters](diagnostic.md) · [Argument reader and successful hardware test](argv.md) |
+| Release | [Uninstrumented kernel, verified OTA and local delivery](release-2026121600.md) |
 
 GitHub artifacts expire. Public verification records remain in Git. Owner-specific update packages belong in the owner's private archive.

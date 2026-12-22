@@ -2,6 +2,8 @@
 
 [Home](../README.md) · [Startup fix](../config/nova-release.patch) · [Reviewed hashes](../config/release.json) · [Hardware evidence](argv.md#hardware-result)
 
+[2026121600 verification report](release-2026121600.md) · Kernel build, provenance, both disposable OTA checks and private owner delivery passed.
+
 Use **release** for the Pixel 11 Pro XL (`kodiak`). It uses the official GrapheneOS kernel sources selected by the signed release, the pinned upstream Nova driver and one compatibility patch. The Manager is the original signed APK. SUSFS, KPM and our diagnostic counters are absent.
 
 ## What changed

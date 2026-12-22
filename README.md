@@ -16,7 +16,7 @@ An independent, owner-signed build for one Pixel model. GitHub Actions compiles 
 
 Use the **`release`** profile. It includes the startup fix without diagnostic counters, SUSFS or KPM. The original signed Manager is unchanged.
 
-**Hardware evidence** · The [instrumented build](docs/argv.md#hardware-result) booted with the bootloader locked. Snapshot merge completed, Manager showed **Working** and an app root test passed. The uninstrumented build needs its own device test.
+**[Release 2026121600](docs/release-2026121600.md)** · Kernel, OTA rehearsal, owner signing and independent verification passed. The [instrumented build](docs/argv.md#hardware-result) booted locked and passed an app root test. The release build still needs a device test.
 
 > [!IMPORTANT]
 > A kernel archive cannot be flashed as an OTA. A locked device must already trust the matching owner keys. No workflow flashes a phone, changes bootloader state or grants root. Root access changes the security model of the device.
