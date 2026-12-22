@@ -30,11 +30,18 @@ If you need more time, use `standard` twice on the same commit, first without a 
 
 ## Verify the result
 
-Download the stage's kernel bundle and the source ZIP at the commit in [sukisu.json](../config/sukisu.json). The local review needs Python 3.14, GitHub CLI, OpenSSL and LZ4.
+Download the stage's kernel bundle and the source ZIP at the commit in [sukisu.json](../config/sukisu.json). The local review needs Python 3.14, GitHub CLI, OpenSSL and LZ4. Set `KERNEL_COMMIT` to the full repository commit of the kernel run. For an eligible [platform-only update](updates.md#3-decide-whether-to-rebuild), add `--allow-platform-update`.
+
+The following POSIX shell example uses the numeric stage ID in `BUILD_ID`. Run it from a clean checkout. Use a fresh download directory.
 
 ```sh
-python3 -B scripts/review_sukisu.py /path/to/bundle --release \
-  --source-zip /path/to/nova-source.zip --commit "$KERNEL_COMMIT"
+KERNEL_COMMIT=$(gh run view "$BUILD_ID" --json headSha --jq .headSha)
+ATTEMPT=$(gh run view "$BUILD_ID" --json attempt --jq .attempt)
+NOVA_COMMIT=$(python3 -c 'import json; print(json.load(open("config/sukisu.json"))["commit"])')
+gh run download "$BUILD_ID" --name "kodiak-sukisu-release-$BUILD_ID-$ATTEMPT" --dir bundle
+curl -fL "https://codeload.github.com/SukiSU-Nova/SukiSU-Nova/zip/$NOVA_COMMIT" -o nova-source.zip
+python3 -B scripts/review_sukisu.py bundle --release \
+  --source-zip nova-source.zip --commit "$KERNEL_COMMIT"
 ```
 
 The archive contains the compiled sources, configuration, integration changes, device files and signed drivers. A kernel archive cannot be installed through Custota. Continue with [OTA verification](sukisu-ota.md) and [owner signing](owner-signing.md), using `release` throughout. Never install a test package or use a Manager flashing option on the locked device.

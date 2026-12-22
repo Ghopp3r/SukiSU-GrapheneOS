@@ -59,6 +59,8 @@ Use a new private output directory. The receiver verifies the outer artifact and
 
 ## If a check fails
 
-Stop at the first error. Read the local session's `status.json` and the failed Actions step. Never paste an owner key or password into GitHub or chat. A new signing attempt needs a fresh session. The previously verified kernel can still be used while its inputs and artifact remain valid.
+If only the download was interrupted, repeat the receiver command with the same private directory. It resumes the matching artifact and checks its complete SHA-256 digest. If verification fails, keep that directory separate and investigate.
+
+For a signing failure, read the local session's `status.json` and the failed Actions step. Never paste an owner key or password into GitHub or chat. A new signing attempt needs a fresh session. The previously verified kernel can still be used while its inputs and artifact remain valid.
 
 [External signing interface](https://github.com/chenxiaolong/avbroot/blob/v3.41.1/README.md#signing-with-an-external-program) · [Custota format](https://github.com/chenxiaolong/Custota/blob/v6.13/custota-tool/src/main.rs) · [GitHub attestations](https://github.com/actions/attest)

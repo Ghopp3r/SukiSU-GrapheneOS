@@ -141,14 +141,22 @@ def fetch_range(meta, start, end):
 
 
 def download_large(meta, path):
-    require(not path.exists() and not meta["expired"]
+    require(not path.exists() and not path.is_symlink() and not meta["expired"]
+            and re.fullmatch("sha256:[0-9a-f]{64}", meta["digest"])
             and 0 < meta["size_in_bytes"] < 4 * 1024 ** 3, "Invalid OTA artifact")
     total = meta["size_in_bytes"]
     block = 32 * 1024 ** 2
-    partial = path.with_name(path.name + ".partial")
-    require(not partial.exists(), "An unfinished transfer already exists")
-    ranges = iter((start, min(start + block, total) - 1) for start in range(0, total, block))
-    with partial.open("xb") as output, concurrent.futures.ThreadPoolExecutor(4) as pool:
+    # Bind a partial transfer to its original digest. Never reuse bytes across packages.
+    partial = path.with_name(f".{path.name}.{meta['digest'][7:]}.partial")
+    require(not partial.is_symlink(), "Refusing a linked transfer target")
+    offset = 0
+    if partial.exists():
+        require(partial.is_file() and partial.stat().st_nlink == 1, "Invalid transfer file")
+        offset = partial.stat().st_size
+        require(offset <= total, "Partial artifact is larger than the expected download")
+    ranges = iter((start, min(start + block, total) - 1)
+                  for start in range(offset, total, block))
+    with partial.open("ab") as output, concurrent.futures.ThreadPoolExecutor(4) as pool:
         pending = deque()
 
         def queue_next():
@@ -162,7 +170,9 @@ def download_large(meta, path):
         while pending:
             end, future = pending.popleft()
             output.write(future.result())
-            print(f"Downloaded {end + 1}/{total} public artifact bytes", flush=True)
+            print(f"Downloaded {end + 1}/{total} artifact bytes", flush=True)
             queue_next()
-    require("sha256:" + sha(partial) == meta["digest"], "OTA artifact checksum mismatch")
+    require(partial.stat().st_size == total and "sha256:" + sha(partial) == meta["digest"],
+            "OTA artifact checksum mismatch. Review the transfer and use a fresh directory.")
+    require(not path.exists(), "Another download already completed")
     partial.rename(path)

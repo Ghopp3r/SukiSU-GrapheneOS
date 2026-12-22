@@ -18,7 +18,7 @@ GrapheneOS' normal source stamping marks the integrated common kernel as dirty. 
 
 ## Run in two stages
 
-1. Run **SukiSU build** on `main` with an empty `check_id`.
+1. For the historical comparison, run **SukiSU build** on `main` with `variant=original`, `mode=standard` and an empty `check_id`. The current default variant is [release](release.md).
 2. Review the generated configuration, full source inventory and successful Kleaf analysis. The inspection generates Kconfig output, without compiling the complete kernel.
 3. Run it again on the same commit, with that inspection's run ID. The inputs are checked again before compilation.
 4. Require both the build and provenance jobs to pass. If a stage fails, review the first error before any new build.

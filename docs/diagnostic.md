@@ -15,15 +15,15 @@ Independent review verified provenance, 1,042 upstream entries, the exact diagno
 
 ## Reproduce the build
 
-Use **SukiSU build** on main with **variant = diagnostic** and a blank check ID. Review the receipt, source hashes and generated configuration. Use that inspection ID with the same commit and variant to compile on GitHub Actions. The default original profile remains separate.
+Use **SukiSU build** on main with `variant=diagnostic`, `mode=standard` and a blank check ID. Review the receipt, source hashes and generated configuration. Use that inspection ID with the same commit and variant to compile on GitHub Actions. The default [release profile](release.md) contains no diagnostic counter code.
 
 The patch adds 66 numeric counters to the reviewed Nova source. No new device node, debug shell, signing identity or policy exception is required. It keeps the original descriptor flags, signature checks, feature selection and Manager APK. The diagnostic source inventory covers eleven edited C files and one new header. CI checks every resulting hash and reverses the patch on a staging copy to verify the original bytes. The artifact includes the exact compiled sources and diagnostic patch.
 
 ## Prepare a diagnostic OTA
 
-Select **diagnostic** in **SukiSU OTA compatibility** for both the input inspection and the rehearsal. Supply the verified kernel run and review the image and module certificate hashes in both reports. The original profile remains the default and rejects diagnostic archives.
+Select **diagnostic** in **SukiSU OTA compatibility** for both the input inspection and the rehearsal. Supply the verified kernel run and review the image and module certificate hashes in both reports. Other profiles reject diagnostic archives.
 
-For [owner signing](owner-signing.md), set `variant` to `diagnostic` in both local session configurations. Use the same commit, kernel run and archive digest for the rehearsal, external signing pilot and owner session. The OTA file name includes the diagnostic kernel run ID. Keep its ZIP, matching signature and manifest in their own Custota directory. Verify the new vbmeta after boot before interpreting counters.
+The historical test used an owner-specific diagnostic signing session. The current [local delivery tools](owner-signing.md) accept only the uninstrumented release. Keep historical packages separate and verify the running vbmeta before interpreting counters.
 
 ## Read the markers
 

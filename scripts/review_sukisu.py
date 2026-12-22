@@ -164,6 +164,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("--commit", required=True)
+    parser.add_argument("--allow-platform-update", action="store_true",
+                        help="Check an earlier release with identical kernel inputs")
     group = parser.add_mutually_exclusive_group()
     for name in VARIANTS:
         group.add_argument("--" + name, dest="variant", action="store_const", const=name,
@@ -173,6 +175,8 @@ def main():
     args = parser.parse_args()
     require(re.fullmatch(COMMIT, args.commit), "Use a full reviewed Git commit")
     selected = args.variant or "original"
+    require(not args.allow_platform_update or selected == "release",
+            "Only release can reuse a previous kernel")
     profile_name = VARIANTS[selected]
     archive, = args.directory.glob(f"kodiak-*-{profile_name}.tar.zst")
     require((archive.parent / "SHA256SUMS").read_text().strip()
@@ -181,7 +185,7 @@ def main():
         "--signer-workflow", CI_REPO + "/.github/workflows/sukisu.yml",
         "--source-digest", args.commit, "--source-ref", "refs/heads/main",
         "--deny-self-hosted-runners")
-    files = content(archive, selected_profile=selected)
+    files = content(archive, selected_profile=selected, allow_reuse=args.allow_platform_update)
     count = verify_original(files, args.source_zip)
     info = json.loads(files["build.json"])
     require(info["commit"] == args.commit, "Wrong source commit")

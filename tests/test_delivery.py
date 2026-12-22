@@ -26,7 +26,7 @@ from delivery import (
     subjects,
     validate_recipient,
 )
-from owner_io import small_member
+from owner_io import download_large, small_member
 from receive_ota import receive, stage
 
 
@@ -158,6 +158,38 @@ class DeliveryTests(unittest.TestCase):
         for bad in ("not-a-package", "kodiak-../file.zip", "kodiak-folder/file.zip"):
             with self.assertRaises(ValueError):
                 result_names(bad)
+
+    def test_interrupted_transfer_resumes_only_the_same_artifact(self):
+        body = b"fixture transfer data"
+        digest = hashlib.sha256(body).hexdigest()
+        meta = {"digest": "sha256:" + digest, "expired": False, "size_in_bytes": len(body)}
+        final = self.top / "result.zip"
+        part = self.top / f".result.zip.{digest}.partial"
+        part.write_bytes(body[:7])
+        with (
+            patch("owner_io.fetch_range", return_value=body[7:]) as transfer,
+            patch("builtins.print"),
+        ):
+            download_large(meta, final)
+        transfer.assert_called_once_with(meta, 7, len(body) - 1)
+        self.assertEqual(final.read_bytes(), body)
+        self.assertFalse(part.exists())
+        with self.assertRaises(ValueError):
+            download_large(meta, final)
+
+    def test_changed_prefix_cannot_pass_after_resume(self):
+        body = b"expected bytes"
+        digest = hashlib.sha256(body).hexdigest()
+        meta = {"digest": "sha256:" + digest, "expired": False, "size_in_bytes": len(body)}
+        final = self.top / "result.zip"
+        (self.top / f".result.zip.{digest}.partial").write_bytes(b"wrong")
+        with (
+            patch("owner_io.fetch_range", return_value=body[5:]),
+            patch("builtins.print"),
+            self.assertRaises(ValueError),
+        ):
+            download_large(meta, final)
+        self.assertFalse(final.exists())
 
     def test_sensitive_data_cannot_be_staged_in_git(self):
         for data in (b"AGE-SECRET-" + b"KEY-" + b"Q" * 70,
