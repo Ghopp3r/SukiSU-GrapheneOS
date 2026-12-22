@@ -1,9 +1,8 @@
 # SPDX-License-Identifier: GPL-2.0-only
 """Exchange public signing requests using immutable GitHub Actions artifacts."""
 
-import functools
 import concurrent.futures
-from collections import deque
+import functools
 import io
 import json
 import os
@@ -12,7 +11,7 @@ import socket
 import subprocess
 import time
 import zipfile
-from pathlib import Path
+from collections import deque
 
 from common import CI_REPO, require, retry_transfer, sha
 

@@ -10,7 +10,18 @@ import re
 import reference
 import sources
 from common import (
-    CI_REPO, PROFILE, ROOT, disk, git, profile, require, run, runner_root, sha, summary, write_json,
+    CI_REPO,
+    PROFILE,
+    ROOT,
+    disk,
+    git,
+    profile,
+    require,
+    run,
+    runner_root,
+    sha,
+    summary,
+    write_json,
 )
 from package import pack
 

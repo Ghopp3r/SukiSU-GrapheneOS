@@ -16,7 +16,11 @@ from common import CI_REPO, ROOT, git, require, write_json
 from owner_crypto import custota_signature, sign, trust_files, unlock_check
 from owner_io import api, artifacts, dispatch_response, run_record, small_artifact
 from owner_protocol import (
-    canonical, check_metadata_request, check_request, context, encoded,
+    canonical,
+    check_metadata_request,
+    check_request,
+    context,
+    encoded,
 )
 
 

@@ -91,8 +91,8 @@ class DiagnosticTests(unittest.TestCase):
         two = [line.replace("seq=1", "seq=2").replace("end=1", "end=2")
                .replace("INFO_SENT=0/0", "INFO_SENT=1/2") for line in sample(2)]
         for rows in (sample(1) + sample(2, 2), two + sample(3),
-                     sample(1) + [l.replace("INFO_SENT=1/2", "INFO_SENT=1/1") for l in two],
-                     sample(1) + [l.replace("START=1/1", "START=1/2") for l in two]):
+                     sample(1) + [row.replace("INFO_SENT=1/2", "INFO_SENT=1/1") for row in two],
+                     sample(1) + [row.replace("START=1/1", "START=1/2") for row in two]):
             with self.assertRaises(ValueError):
                 timeline(rows)
 

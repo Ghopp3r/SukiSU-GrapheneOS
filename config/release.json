@@ -1,0 +1,8 @@
+{
+  "source_sha256": "8c69e06c89af239156b405294bb0f1c8dea07ae6da3f5655102788e10731f084",
+  "original_sha256": "e10f76f30f88fc630a0985cc756dee264d78e0669c9e3aa0477797a91e49c3b2",
+  "patch_sha256": "991581ac2897a4cc6382465c68a5b95fdec96fd53727cccb3467b3d2f57eb7ea",
+  "files": {
+    "kernel/runtime/ksud_integration.c": "e2ac3f18a32dba1a1038f79e57b175cad16b6d6bd1b93b76281088a75b737784"
+  }
+}

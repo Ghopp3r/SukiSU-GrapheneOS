@@ -12,15 +12,20 @@ import sukisu_ota
 from common import ROOT, disk, git, profile, require, run, runner_root, sha, summary, write_json
 from ota_inputs import fetch, prepare_tools, public_ota, settings
 from ota_layout import (
-    CORE, REPLACED, check_avb, check_custota_system, custota_metadata, receipt, root_meta,
+    CORE,
+    REPLACED,
+    check_avb,
+    check_custota_system,
+    custota_metadata,
+    receipt,
+    root_meta,
     unpack_layout,
 )
 from ota_metadata import compare_targets, inspect_ota
 from ota_trial import modules, repack
 from owner_csig import metadata as csig_metadata
 from owner_io import api, artifacts, response, run_record, small_artifact, upload
-from owner_protocol import context, decoded, metadata_request, ota_name
-from owner_protocol import public_trust
+from owner_protocol import context, decoded, metadata_request, ota_name, public_trust
 from sukisu_source import pins
 
 
@@ -176,6 +181,8 @@ def package(top):
         "module_signer_sha256": info["module_signer_sha256"],
         "diagnostic_patch_sha256": info.get("patch_sha256"),
         "argv_patch_sha256": info.get("argv_patch_sha256"),
+        "release_patch_sha256": info.get("release_patch_sha256"),
+        "instrumented": ctx["variant"] in ("diagnostic", "argv"),
         "rehearsal_id": os.environ["CHECK_ID"],
         "csig_sha256": sha(Path(str(ota) + ".csig")), "vbmeta_digest": meta["digest"],
         "avb_public_sha256": sha(trust / "avb.pkmd"),

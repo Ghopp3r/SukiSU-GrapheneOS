@@ -56,8 +56,10 @@ def fixture(error=""):
 class ReviewTests(unittest.TestCase):
     def check_fixture(self, error):
         # Exercise the streaming reader on older Python versions without stdlib Zstandard.
-        archive = tarfile.open(fileobj=fixture(error), mode="r|")
-        with patch("review.tarfile.open", return_value=archive):
+        with (
+            tarfile.open(fileobj=fixture(error), mode="r|") as archive,
+            patch("review.tarfile.open", return_value=archive),
+        ):
             return read_files(Path("fixture"))
 
     def test_valid(self):

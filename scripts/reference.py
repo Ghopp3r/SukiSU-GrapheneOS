@@ -8,8 +8,19 @@ import urllib.request
 import xml.etree.ElementTree as ET
 
 from common import (
-    BANNER, COMMIT, ORG, PREBUILTS, RELEASE, TRUST, checkout, require, retry_transfer,
-    sha, summary, validate, write_json,
+    BANNER,
+    COMMIT,
+    ORG,
+    PREBUILTS,
+    RELEASE,
+    TRUST,
+    checkout,
+    require,
+    retry_transfer,
+    sha,
+    summary,
+    validate,
+    write_json,
 )
 from kernel import check_trees, inspect_config, inventory, read_image
 

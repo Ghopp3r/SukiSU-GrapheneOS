@@ -12,13 +12,19 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
+from owner_io import range_payload
 from owner_protocol import (
-    check_metadata_request, check_request, check_response, context, encoded, metadata_request,
-    public_trust, signature_request,
+    check_metadata_request,
+    check_request,
+    check_response,
+    context,
+    encoded,
+    metadata_request,
+    ota_name,
+    public_trust,
+    signature_request,
 )
 from owner_release import base
-from owner_io import range_payload
-from owner_protocol import ota_name
 
 
 class OwnerProtocolTests(unittest.TestCase):
@@ -51,6 +57,12 @@ class OwnerProtocolTests(unittest.TestCase):
         argv = context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456", "c" * 64,
                        "argv")
         self.assertIn("argv-456", ota_name(argv))
+        release = context("a" * 40, "123", "1", "b" * 32, "test", self.trust, "456",
+                          "c" * 64, "release")
+        self.assertIn("release-456", ota_name(release))
+        with self.assertRaises(ValueError):
+            check_request(signature_request(argv, "avb", self.avb, self.trust),
+                          release, self.trust)
         with self.assertRaises(ValueError):
             check_request(signature_request(diag, "avb", self.avb, self.trust), argv, self.trust)
         with self.assertRaises(ValueError):

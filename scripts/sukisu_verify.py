@@ -7,8 +7,8 @@ import struct
 import tempfile
 import zipfile
 
-from common import TRUST, profile, require, run, sha
-from kernel import modinfo, split_module, verify_module, LOAD_LISTS
+from common import TRUST, profile, require
+from kernel import LOAD_LISTS, modinfo, split_module, verify_module
 from sukisu_source import pins
 
 

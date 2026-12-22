@@ -13,10 +13,16 @@
 #define IS_ERR(p) ((p) == bad_pointer)
 #define pr_err(...) ((void)0)
 #define unlikely(x) (x)
-#define nova_diag_hit(key) (++hits[(key)])
 #define preemptible() (!busy)
 #define pagefault_disabled() (blocked)
+#ifdef TEST_INSTRUMENTED
+#define nova_diag_hit(key) (++hits[(key)])
 #define untagged_addr(p) ((const char *)((uintptr_t)(p) & UINT64_C(0x00ffffffffffffff)))
+#define expect_event(expr) assert(expr)
+static unsigned int hits[128];
+#else
+#define expect_event(expr) ((void)0)
+#endif
 
 static struct {
     bool mm;
@@ -34,7 +40,7 @@ static const char *const bad_pointer = (const char *)(uintptr_t)-1;
 static const char *path_address, *arg_address;
 static const char *path_text, *arg_text;
 static bool busy, blocked, arg_fault, path_fault, cold, major_page, reached, matched;
-static unsigned int hits[128], path_copies, arg_copies;
+static unsigned int path_copies, arg_copies;
 static int argc_value;
 
 static int count(struct user_arg_ptr argv, int max)
@@ -97,74 +103,99 @@ static void attempt(const char *text)
     arg_text = text;
     matched = reached = false;
     path_copies = arg_copies = 0;
+#ifdef TEST_INSTRUMENTED
     memset(hits, 0, sizeof(hits));
+#endif
     ksu_execve_hook_ksud_common(path_address, args);
     assert(path_copies <= 1 && arg_copies <= 1);
 }
 
 int main(void)
 {
+#ifdef TEST_INSTRUMENTED
     _Static_assert(NVD_TOTAL <= 128, "diagnostic test capacity");
+#endif
     path_text = "/system/bin/app_process64";
     path_address = (const char *)(uintptr_t)UINT64_C(0x0a00000000001000);
     arg_address = (const char *)(uintptr_t)UINT64_C(0x0b00000000002000);
     argc_value = 2;
     attempt("-Xzygote");
-    assert(matched && hits[NVD_PATH_TAG_OK] && hits[NVD_APP_TAGGED]);
-    assert(!hits[NVD_APP_MATCH_PAGED]);
+    assert(matched && path_copies == 1 && arg_copies == 1);
+    expect_event(hits[NVD_PATH_TAG_OK] && hits[NVD_APP_TAGGED]);
+    expect_event(!hits[NVD_APP_MATCH_PAGED]);
     path_text = "/system/bin/init";
     attempt("second_stage");
-    assert(matched && hits[NVD_INIT_READ] && !hits[NVD_APP_READ]);
+    assert(matched);
+    expect_event(hits[NVD_INIT_READ] && !hits[NVD_APP_READ]);
     attempt("second_stageX");
     assert(!matched);
     path_text = "/system/bin/app_process64";
     cold = true;
     attempt("-Xzygote");
-    assert(matched && hits[NVD_APP_MATCH_PAGED] && hits[NVD_APP_MINOR]);
+    assert(matched && current->min_flt == 1);
+    expect_event(hits[NVD_APP_MATCH_PAGED] && hits[NVD_APP_MINOR]);
     major_page = true;
     attempt("-Xzygote");
-    assert(matched && hits[NVD_APP_MATCH_PAGED] && hits[NVD_APP_MAJOR]);
+    assert(matched && current->maj_flt == 1);
+    expect_event(hits[NVD_APP_MATCH_PAGED] && hits[NVD_APP_MAJOR]);
     attempt("-XzygoteX");
-    assert(!matched && hits[NVD_APP_MISMATCH] && !hits[NVD_APP_MATCH_PAGED]);
+    assert(!matched);
+    expect_event(hits[NVD_APP_MISMATCH] && !hits[NVD_APP_MATCH_PAGED]);
     attempt("-Xzygote01234567");
-    assert(!matched && hits[NVD_APP_TRUNC]);
+    assert(!matched && arg_copies == 1);
+    expect_event(hits[NVD_APP_TRUNC]);
     attempt("");
-    assert(!matched && hits[NVD_APP_EMPTY]);
+    assert(!matched && arg_copies == 1);
+    expect_event(hits[NVD_APP_EMPTY]);
     arg_fault = true;
     attempt("-Xzygote");
-    assert(!matched && hits[NVD_APP_EFAULT] && !hits[NVD_APP_READ]);
+    assert(!matched && arg_copies == 1);
+    expect_event(hits[NVD_APP_EFAULT] && !hits[NVD_APP_READ]);
     arg_fault = false;
     argc_value = -EFAULT;
     attempt("-Xzygote");
-    assert(!matched && hits[NVD_APP_COUNT] && !arg_copies);
+    assert(!matched && !arg_copies);
+    expect_event(hits[NVD_APP_COUNT]);
     argc_value = 1;
     attempt("-Xzygote");
-    assert(!matched && hits[NVD_APP_SHORT] && !arg_copies);
+    assert(!matched && !arg_copies);
+    expect_event(hits[NVD_APP_SHORT]);
     argc_value = 2;
     arg_address = bad_pointer;
     attempt("-Xzygote");
-    assert(!matched && hits[NVD_APP_PTR] && !arg_copies);
+    assert(!matched && !arg_copies);
+    expect_event(hits[NVD_APP_PTR]);
     arg_address = NULL;
     attempt("-Xzygote");
-    assert(!matched && hits[NVD_APP_PTR] && !arg_copies);
+    assert(!matched && !arg_copies);
+    expect_event(hits[NVD_APP_PTR]);
     path_fault = true;
     attempt("-Xzygote");
-    assert(!reached && hits[NVD_PATH_FAULT]);
+    assert(!reached && !arg_copies);
+    expect_event(hits[NVD_PATH_FAULT]);
     path_fault = false;
     path_text = "/system/bin/app_process64-123456789";
     attempt("-Xzygote");
-    assert(!reached && hits[NVD_PATH_TRUNC]);
+    assert(!reached && !arg_copies);
+    expect_event(hits[NVD_PATH_TRUNC]);
+    path_copies = 0;
+    ksu_execve_hook_ksud_common(path_address, NULL);
+    ksu_execve_hook_ksud_common(NULL, &arg_address);
+    assert(!reached && !path_copies);
     busy = true;
     attempt("-Xzygote");
-    assert(!reached && !path_copies && hits[NVD_CONTEXT_SKIP]);
+    assert(!reached && !path_copies);
+    expect_event(hits[NVD_CONTEXT_SKIP]);
     busy = false;
     blocked = true;
     attempt("-Xzygote");
-    assert(!reached && !path_copies && hits[NVD_CONTEXT_SKIP]);
+    assert(!reached && !path_copies);
+    expect_event(hits[NVD_CONTEXT_SKIP]);
     blocked = false;
     task.mm = false;
     attempt("-Xzygote");
-    assert(!reached && !path_copies && hits[NVD_CONTEXT_SKIP]);
-    puts("Nova argv reader passed bounded copy, pointer, guard and fault accounting checks.");
+    assert(!reached && !path_copies);
+    expect_event(hits[NVD_CONTEXT_SKIP]);
+    puts("Nova startup reader passed bounded copy, pointer and context checks.");
     return 0;
 }

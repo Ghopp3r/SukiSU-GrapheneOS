@@ -13,8 +13,19 @@ from pathlib import Path
 import compare
 import reference
 from common import (
-    CI_REPO, ROOT, disk, git, profile, require, run, runner_root, sha, summary, write_json,
+    CI_REPO,
+    ROOT,
+    disk,
+    git,
+    profile,
+    require,
+    run,
+    runner_root,
+    sha,
+    summary,
+    write_json,
 )
+from diagnose_nova import verify_markers
 from kernel import inspect_config, read_image
 from ota_check import prior_check
 from ota_inputs import fetch, prepare_tools, public_ota, settings
@@ -23,8 +34,7 @@ from ota_metadata import inspect_ota
 from ota_trial import run_trial
 from package import DEVICE_FILES
 from review_sukisu import content, verify_original
-from sukisu_source import VARIANTS, argv_lock, diagnostic, overlay_lock, pins, variant
-from diagnose_nova import verify_markers
+from sukisu_source import VARIANTS, patch_identity, pins, variant
 from sukisu_verify import compare_config, read_config, verify_drivers
 
 
@@ -33,7 +43,7 @@ def bundle_profile():
 
 
 def selected_content(archive):
-    return content(archive, diagnostic=variant() == "diagnostic", argv=variant() == "argv")
+    return content(archive, selected_profile=variant())
 
 
 def download(top, run_id):
@@ -78,8 +88,7 @@ def download(top, run_id):
 def request(archive):
     return {
         "variant": variant(),
-        "argv_patch_sha256": argv_lock()["patch_sha256"] if variant() == "argv" else None,
-        "patch_sha256": overlay_lock()["patch_sha256"] if diagnostic() else None,
+        **patch_identity(variant()),
         "repository_commit": os.environ["GITHUB_SHA"],
         "nova_build_id": os.environ["NOVA_BUILD_ID"], "nova_bundle_sha256": sha(archive),
         "nova_lock_sha256": sha(ROOT / "config/sukisu.json"),

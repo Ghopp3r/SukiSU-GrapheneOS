@@ -10,8 +10,17 @@ import sys
 from common import disk, require, run, runner_root, sha, summary
 from ota_inputs import tool_name
 from ota_layout import (
-    CORE, DRIVERS, DYNAMIC, EARLY, REPLACED, check_avb, check_custota_system,
-    custota_metadata, receipt, root_meta, unpack_layout,
+    CORE,
+    DRIVERS,
+    DYNAMIC,
+    EARLY,
+    REPLACED,
+    check_avb,
+    check_custota_system,
+    custota_metadata,
+    receipt,
+    root_meta,
+    unpack_layout,
 )
 from ota_metadata import compare_targets, custota_offer
 
@@ -109,7 +118,7 @@ def make_package(top, pins, official, keys, label, replacements=None):
     # the other public trust anchor. Neither test archive should be installable on stock.
     rejected = subprocess.run(
         ["custota-tool", "show-csig", "-i", str(output) + ".csig",
-         "-c", top / "official.crt", "-r"], capture_output=True, timeout=30,
+         "-c", top / "official.crt", "-r"], capture_output=True, timeout=30, check=False,
     )
     require(rejected.returncode != 0, "An unrelated OTA signer was accepted")
     return output, package, vbmeta, apk

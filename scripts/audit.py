@@ -9,6 +9,7 @@ from common import ROOT, TRUST, git, profile, require, run
 
 FILES = {"README.md", "LICENSE", "SECURITY.md", ".gitattributes", ".gitignore"}
 FILES.update({"config/nova-diagnostic.patch", "config/nova-argv.patch", "ci/argv_test.c"})
+FILES.update({"config/nova-release.patch", "ruff.toml"})
 SUFFIXES = {
     "scripts": (".py", ".sh"),
     "config": (".json",),

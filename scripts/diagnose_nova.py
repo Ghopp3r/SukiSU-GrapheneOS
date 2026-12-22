@@ -5,6 +5,7 @@
 import argparse
 import collections
 import io
+import itertools
 import json
 import re
 import sys
@@ -19,10 +20,10 @@ def labels(version=1):
     require(version in (1, 2), "Unknown counter format")
     overlay_lock()
     pattern = r'^\+    \[NVD_([A-Z0-9_]+)\] = "\1",$'
-    names = re.findall(pattern, PATCH.read_text(), re.M)
+    names = re.findall(pattern, PATCH.read_text(), re.MULTILINE)
     if version == 2:
         argv_lock()
-        names.extend(re.findall(pattern, ARGV_PATCH.read_text(), re.M))
+        names.extend(re.findall(pattern, ARGV_PATCH.read_text(), re.MULTILINE))
     require(len(names) == len(set(names)) == (78 if version == 2 else 66),
             "Unexpected event dictionary")
     return names
@@ -31,7 +32,7 @@ def labels(version=1):
 def _stable_samples(lines):
     """Validate marker groups once and yield complete samples, newest first."""
     lines = [line for line in lines if re.search(r"NOVA_DIAG[12] sample=", line)]
-    formats = {int(re.search(r"NOVA_DIAG([12]) sample=", l)[1]) for l in lines}
+    formats = {int(re.search(r"NOVA_DIAG([12]) sample=", line)[1]) for line in lines}
     require(len(formats) == 1, "Missing or mixed diagnostic formats")
     version, = formats
     names = labels(version)
@@ -87,7 +88,7 @@ def timeline(lines):
     samples = list(_stable_samples(lines))
     require(len(samples) >= 2, "History needs at least two complete stable Nova samples.")
     samples.reverse()
-    for previous, current in zip(samples, samples[1:]):
+    for previous, current in itertools.pairwise(samples):
         for key, count in current["counts"].items():
             delta = count - previous["counts"][key]
             last = current["last_event"][key]
@@ -110,7 +111,7 @@ def kernel_section(stream):
 
 
 def verify_markers(image, name):
-    versions = {"original": 0, "diagnostic": 1, "argv": 2}
+    versions = {"original": 0, "release": 0, "diagnostic": 1, "argv": 2}
     require(name in versions, "Unknown image variant")
     version = versions[name]
     seen = set(re.findall(rb"NOVA_DIAG([0-9]+) sample=", image))
@@ -118,6 +119,9 @@ def verify_markers(image, name):
     if version:
         require(all(k.encode() + b"\0" in image for k in labels(version)),
                 "Missing diagnostic labels")
+    elif name == "release":
+        require(b"NOVA_DIAG" not in image and b"nova_diag_" not in image,
+                "Diagnostic code found in release kernel")
 
 
 def report(source, *, history=False):

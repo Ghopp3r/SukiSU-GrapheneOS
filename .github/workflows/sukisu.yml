@@ -1,43 +1,64 @@
 name: SukiSU build
-run-name: ${{ inputs.check_id == '' && 'Inspect' || 'Build' }} Nova (${{ inputs.variant }})
+run-name: ${{ inputs.mode == 'stage' && 'Stage' || inputs.mode == 'approve' && 'Approve' || inputs.check_id == '' && 'Inspect' || 'Build' }} Nova (${{ inputs.variant }})${{ inputs.check_id && format(' / {0}', inputs.check_id) || '' }}
 
 on:
   workflow_dispatch:
     inputs:
       variant:
-        description: Original driver, passive diagnostics, or argument read candidate
+        description: Release includes the startup fix without diagnostic counters
         type: choice
-        default: original
-        options: [original, diagnostic, argv]
+        default: release
+        options: [release, original, diagnostic, argv]
+      mode:
+        description: Stage pauses for review. Approve resumes that VM. Standard uses two separate VMs.
+        type: choice
+        default: standard
+        options: [standard, stage, approve]
       check_id:
-        description: Leave empty to inspect. Enter a successful Nova preflight ID to compile
+        description: Leave empty to inspect or stage. For approve use a waiting run ID. For standard build use a passed inspection ID.
         required: false
         type: string
 
 permissions:
   contents: read
 
-concurrency:
-  group: kodiak-build
-  cancel-in-progress: false
-
 env:
   GIT_TERMINAL_PROMPT: '0'
   PYTHONDONTWRITEBYTECODE: '1'
   PYTHONUNBUFFERED: '1'
   LC_ALL: C.UTF-8
+  NOVA_VARIANT: ${{ inputs.variant }}
+  NOVA_MODE: ${{ inputs.mode }}
+  NOVA_CHECK_ID: ${{ inputs.check_id }}
 
 jobs:
+  approve:
+    if: inputs.mode == 'approve' && github.ref == 'refs/heads/main' && github.repository == 'Ghopp3r/SukiSU-GrapheneOS' && github.actor == 'Ghopp3r'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - name: Check out the selected commit
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Confirm the active inspection and its exact inputs
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/sukisu_ci.py authorize
+
   kernel:
-    if: github.ref == 'refs/heads/main' && github.repository == 'Ghopp3r/SukiSU-GrapheneOS'
+    if: inputs.mode != 'approve' && github.ref == 'refs/heads/main' && github.repository == 'Ghopp3r/SukiSU-GrapheneOS'
+    concurrency:
+      group: kodiak-build
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 340
     permissions:
       contents: read
       actions: read
-    env:
-      NOVA_CHECK_ID: ${{ inputs.check_id }}
-      NOVA_VARIANT: ${{ inputs.variant }}
     outputs:
       name: ${{ steps.name.outputs.name }}
     steps:
@@ -45,8 +66,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - name: Require Nova preflight on this commit
-        if: inputs.check_id != ''
+      - name: Validate the requested operation and previous inspection
         env:
           GH_TOKEN: ${{ github.token }}
         run: python3 -B scripts/sukisu_ci.py authorize
@@ -72,14 +92,20 @@ jobs:
             ${{ runner.temp }}/kodiak/sukisu-integration.json
           if-no-files-found: error
           retention-days: 7
+      - name: Wait for an independent approval of this inspection
+        if: inputs.mode == 'stage'
+        timeout-minutes: 35
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 -B scripts/sukisu_ci.py wait
       - name: Build the integrated kernel and signed drivers
-        if: inputs.check_id != ''
+        if: inputs.mode == 'stage' || inputs.check_id != ''
         run: python3 -B scripts/sukisu_ci.py build
       - name: Verify and package the Nova kernel
-        if: inputs.check_id != ''
+        if: inputs.mode == 'stage' || inputs.check_id != ''
         run: python3 -B scripts/sukisu_ci.py export
       - name: Name the output
-        if: inputs.check_id != ''
+        if: inputs.mode == 'stage' || inputs.check_id != ''
         id: name
         run: |
           profile=sukisu
@@ -88,17 +114,17 @@ jobs:
           fi
           echo "name=kodiak-${profile}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - name: Upload verified bundle
-        if: inputs.check_id != ''
+        if: inputs.mode == 'stage' || inputs.check_id != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ${{ steps.name.outputs.name }}
           path: ${{ runner.temp }}/kodiak/nova-output/*
           compression-level: 0
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 60
 
   provenance:
-    if: inputs.check_id != ''
+    if: inputs.mode == 'stage' || (inputs.mode == 'standard' && inputs.check_id != '')
     needs: kernel
     runs-on: ubuntu-24.04
     timeout-minutes: 10

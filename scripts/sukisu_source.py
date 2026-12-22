@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-2.0-only
-"""Add the original Nova driver through normal Kbuild integration."""
+"""Integrate a pinned Nova source profile through Kbuild."""
 
 import hashlib
 import json
@@ -20,7 +20,15 @@ PATCH = ROOT / "config/nova-diagnostic.patch"
 DIAGNOSTIC_LOCK = ROOT / "config/diagnostic.json"
 ARGV_PATCH = ROOT / "config/nova-argv.patch"
 ARGV_LOCK = ROOT / "config/argv.json"
-VARIANTS = {"original": "sukisu", "diagnostic": "sukisu-diagnostic", "argv": "sukisu-argv"}
+RELEASE_PATCH = ROOT / "config/nova-release.patch"
+RELEASE_LOCK = ROOT / "config/release.json"
+READER = "kernel/runtime/ksud_integration.c"
+VARIANTS = {
+    "release": "sukisu-release",
+    "original": "sukisu",
+    "diagnostic": "sukisu-diagnostic",
+    "argv": "sukisu-argv",
+}
 
 
 def variant():
@@ -30,7 +38,29 @@ def variant():
 
 
 def diagnostic():
-    return variant() != "original"
+    return variant() in ("diagnostic", "argv")
+
+
+def release_lock():
+    lock = json.loads(RELEASE_LOCK.read_bytes())
+    require(lock["source_sha256"] == pins()["source_sha256"]
+            and lock["patch_sha256"] == sha(RELEASE_PATCH), "Release inputs changed")
+    require(lock["files"].keys() == {READER}
+            and all(re.fullmatch("[a-f0-9]{64}", digest) for digest in
+                    (lock["original_sha256"], lock["files"][READER])),
+            "The release may only change the startup reader")
+    return lock
+
+
+def patch_identity(name):
+    """Keep signing, rehearsal and preflight receipts bound to the same patch set."""
+    require(name in VARIANTS, "Unknown patch profile")
+    instrumented = name in ("diagnostic", "argv")
+    return {
+        "release_patch_sha256": release_lock()["patch_sha256"] if name == "release" else None,
+        "argv_patch_sha256": argv_lock()["patch_sha256"] if name == "argv" else None,
+        "patch_sha256": overlay_lock()["patch_sha256"] if instrumented else None,
+    }
 
 
 def overlay_lock():
@@ -61,48 +91,60 @@ def patched_files(name):
     require(name in VARIANTS, "Unknown source profile")
     if name == "original":
         return {}
+    if name == "release":
+        return release_lock()["files"]
     files = overlay_lock()["files"]
     return files | argv_lock()["files"] if name == "argv" else files
 
 
 def patch_inputs(name):
     require(name in VARIANTS, "Unknown patch profile")
+    if name == "release":
+        return [RELEASE_PATCH, RELEASE_LOCK]
     inputs = [] if name == "original" else [PATCH, DIAGNOSTIC_LOCK]
     if name == "argv":
         inputs.extend([ARGV_PATCH, ARGV_LOCK])
     return inputs
 
 
-def instrument(source, original):
+def apply_profile(source, original):
     """Apply only the pinned delta and prove the reverse restores every original byte."""
-    require(diagnostic(), "The original profile cannot apply a patch")
-    names = overlay_lock()["files"]
+    profile = variant()
+    if profile == "original":
+        return {}
+    if profile == "release":
+        lock = release_lock()
+        require(original[READER] == {"sha256": lock["original_sha256"]},
+                "The upstream reader changed")
+        patches = [(RELEASE_PATCH, lock["files"])]
+    else:
+        patches = [(PATCH, overlay_lock()["files"])]
+        if profile == "argv":
+            patches.append((ARGV_PATCH, patched_files(profile)))
+    final = patches[-1][1]
     added = "kernel/include/nova_diag.h"
-    require(names.keys() - original.keys() == {added}, "Unexpected new diagnostic files")
+    require(final.keys() - original.keys() == ({added} if diagnostic() else set()),
+            "Unexpected new profile files")
     with tempfile.TemporaryDirectory() as tmp:
         stage = Path(tmp).resolve()
-        for name in names:
-            if name != added:
-                (stage / name).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source / name, stage / name)
+        originals = {k: original[k] for k in final if k in original}
+        for name in originals:
+            (stage / name).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source / name, stage / name)
         args = ["git", "-c", "core.autocrlf=false", "apply", "--whitespace=error-all"]
-        run(*args, "--check", PATCH, cwd=stage)
-        run(*args, PATCH, cwd=stage)
-        result = {f.relative_to(stage).as_posix(): sha(f) for f in stage.rglob("*") if f.is_file()}
-        require(result == names, "Diagnostic source delta differs from review")
-        final = patched_files(variant())
-        if variant() == "argv":
-            run(*args, "--check", ARGV_PATCH, cwd=stage)
-            run(*args, ARGV_PATCH, cwd=stage)
-            verify_source(stage, effective({}, final))
-        for name in final:
-            shutil.copyfile(stage / name, source / name)
-        if variant() == "argv":
-            run(*args, "--reverse", ARGV_PATCH, cwd=stage)
-            verify_source(stage, effective({}, names))
-        run("git", "-c", "core.autocrlf=false", "apply", "--reverse", PATCH, cwd=stage)
+        for patch, expected in patches:
+            run(*args, "--check", patch, cwd=stage)
+            run(*args, patch, cwd=stage)
+            require({p.relative_to(stage).as_posix() for p in stage.rglob("*") if p.is_file()}
+                    == expected.keys(), "Unexpected patch scope")
+            verify_source(stage, effective({}, expected))
+        applied = {name: (stage / name).read_bytes() for name in final}
+        for patch, _ in reversed(patches):
+            run(*args, "--reverse", patch, cwd=stage)
         require(not (stage / added).exists(), "Reverse patch left a header")
-        verify_source(stage, {k: original[k] for k in names if k != added})
+        verify_source(stage, originals)
+        for name, data in applied.items():
+            (source / name).write_bytes(data)
     return final
 
 
@@ -235,10 +277,11 @@ def apply(top):
     require(not link.exists(), "Driver link already present")
     link.symlink_to(os.path.relpath(source / "kernel", link.parent), target_is_directory=True)
     verify_source(source, inventory)
-    changes = instrument(source, inventory) if diagnostic() else {}
+    changes = apply_profile(source, inventory)
     verify_source(source, effective(inventory, changes))
     write_json(top / "sukisu-integration.json", {
-        "diagnostic_files": changes,
+        "diagnostic_files": changes if diagnostic() else {},
+        "release_files": changes if variant() == "release" else {},
         "source": inventory, "common": changed, "commit": pin["commit"],
         "source_zip_sha256": sha(archive), "settings": pin["settings"],
     })
@@ -257,7 +300,11 @@ def verify(top):
     original = json.loads((top / "nova-source.json").read_bytes())
     require(data["source"] == original, "Source inventory changed")
     changes = patched_files(variant())
-    require(data["diagnostic_files"] == changes, "Wrong diagnostic variant")
+    require(data["diagnostic_files"] == (changes if diagnostic() else {})
+            and data["release_files"] == (changes if variant() == "release" else {}),
+            "Wrong driver source profile")
+    require((work / "SukiSU/kernel/include/nova_diag.h").exists() == diagnostic(),
+            "Unexpected diagnostic header state")
     verify_source(top / "nova-original", original)
     verify_source(work / "SukiSU", effective(original, changes))
     for name, digest in data["common"].items():

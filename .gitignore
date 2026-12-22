@@ -3,6 +3,7 @@
 !/.gitattributes
 !/.gitignore
 !/README.md
+!/ruff.toml
 !/SECURITY.md
 !/LICENSE
 !/.github/
@@ -12,6 +13,7 @@
 !/config/*.json
 !/config/nova-diagnostic.patch
 !/config/nova-argv.patch
+!/config/nova-release.patch
 !/docs/
 !/docs/*.md
 !/scripts/

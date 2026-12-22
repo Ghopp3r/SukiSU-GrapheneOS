@@ -9,8 +9,13 @@ from pathlib import Path
 
 from common import require, runner_root, write_json
 from owner_io import response, upload
-from owner_protocol import ALGORITHMS, check_request, check_response, public_trust
-from owner_protocol import signature_request
+from owner_protocol import (
+    ALGORITHMS,
+    check_request,
+    check_response,
+    public_trust,
+    signature_request,
+)
 
 
 def main():

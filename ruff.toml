@@ -1,0 +1,8 @@
+target-version = "py312"
+line-length = 100
+src = ["scripts", "tests"]
+include = ["scripts/*.py", "tests/*.py"]
+
+[lint]
+select = ["E4", "E7", "E9", "E501", "F", "I", "W", "PLW1510", "RUF007",
+          "FURB167", "UP022", "SIM115", "SIM117"]

@@ -8,6 +8,7 @@ import re
 import struct
 
 from common import CI_REPO, COMMIT, DIGEST, profile, require
+from sukisu_source import VARIANTS, pins
 
 PUBLIC_FILES = ("avb.pem", "avb.pkmd", "ota.pem", "ota.crt")
 ALGORITHMS = {"avb": "MLDSA65", "ota": "SHA256_RSA4096"}
@@ -47,7 +48,7 @@ def public_trust(data):
 
 
 def context(commit, run_id, attempt, nonce, mode, trust, build_id, bundle_sha, variant="original"):
-    require(variant in ("original", "diagnostic", "argv"), "Unknown signing variant")
+    require(variant in VARIANTS, "Unknown signing variant")
     require(re.fullmatch(COMMIT, commit) and re.fullmatch(r"[0-9a-f]{32}", nonce),
             "Invalid signing session")
     require(run_id.isdigit() and attempt == "1" and build_id.isdigit(),
@@ -117,9 +118,9 @@ def check_response(reply, request):
 
 def ota_name(ctx):
     ending = "mldsa65" if ctx["mode"] == "owner" else "test-only"
-    if ctx["variant"] in ("diagnostic", "argv"):
+    if ctx["variant"] != "original":
         ending = f"{ctx['variant']}-{ctx['build_id']}-{ending}"
-    return f"kodiak-{ctx['release']}-sukisu-nova-35001-{ending}.zip"
+    return f"kodiak-{ctx['release']}-sukisu-nova-{pins()['version_code']}-{ending}.zip"
 
 
 def metadata_request(ctx, ota_sha, ota_size, metadata):

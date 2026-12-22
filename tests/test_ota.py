@@ -16,7 +16,14 @@ from ota_check import check_inspection
 from ota_inputs import settings, tool_name
 from ota_layout import check_avb, check_placement
 from ota_metadata import (
-    Ota, compare_targets, custota_offer, mapped_files, message, number, one, properties,
+    Ota,
+    compare_targets,
+    custota_offer,
+    mapped_files,
+    message,
+    number,
+    one,
+    properties,
     verify_csig,
 )
 from ota_trial import hosted

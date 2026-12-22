@@ -1,0 +1,70 @@
+--- a/kernel/runtime/ksud_integration.c
++++ b/kernel/runtime/ksud_integration.c
+@@ -15,6 +15,8 @@
+ #include <linux/printk.h>
+ #include <linux/types.h>
+ #include <linux/uaccess.h>
++#include <linux/preempt.h>
++#include <linux/sched.h>
+ #include <linux/namei.h>
+ #include <linux/workqueue.h>
+ #include <linux/uio.h>
+@@ -129,6 +131,7 @@
+ {
+     const char __user *p;
+     int argc;
++    long copied;
+
+     argc = count(argv, MAX_ARG_STRINGS);
+     if (argc <= index)
+@@ -138,10 +141,13 @@
+     if (!p || IS_ERR(p))
+         goto fail;
+
+-    if (strncpy_from_user_nofault(buf, p, buf_len) <= 0)
++    /* A string in a file mapping can still need a page fault after fork. */
++    copied = strncpy_from_user(buf, p, buf_len);
++    if (copied < 0)
+         goto fail;
+-
+-    buf[buf_len - 1] = '\0';
++    if (!copied || (size_t)copied >= buf_len)
++        return false;
++
+     return !strcmp(buf, expected);
+
+ fail:
+@@ -535,21 +541,23 @@
+     struct user_arg_ptr argv = { .ptr.native = argv_user };
+     char path[32];
+     long ret;
+-    unsigned long addr;
+-    const char __user *fn;
+-
+-    if (!filename_user)
+-        return;
+-
+-    addr = untagged_addr((unsigned long)filename_user);
+-    fn = (const char __user *)addr;
+-
++
++    if (!filename_user || !argv_user)
++        return;
++
++    /* Only the sleepable syscall path may fault in user pages. */
++    if (unlikely(!current->mm || pagefault_disabled() || !preemptible()))
++        return;
++
++    /* Keep the caller's original arm64 tag for the checked user copy. */
+     memset(path, 0, sizeof(path));
+-    ret = strncpy_from_user(path, fn, 32);
++    ret = strncpy_from_user(path, filename_user, sizeof(path));
+     if (ret < 0) {
+         pr_err("Access filename failed for execve_handler_pre\n");
+         return;
+     }
++    if ((size_t)ret >= sizeof(path))
++        return;
+
+     ksu_handle_execveat_ksud(path, &argv);
+ }

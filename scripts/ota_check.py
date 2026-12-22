@@ -15,7 +15,17 @@ from pathlib import Path
 import compare
 import reference
 from common import (
-    CI_REPO, ROOT, disk, git, profile, require, run, runner_root, sha, summary, write_json,
+    CI_REPO,
+    ROOT,
+    disk,
+    git,
+    profile,
+    require,
+    run,
+    runner_root,
+    sha,
+    summary,
+    write_json,
 )
 from ota_inputs import prepare_tools, public_ota, settings
 from ota_layout import COUNTS, inspect_bundle, root_meta, unpack_layout

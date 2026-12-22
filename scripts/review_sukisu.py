@@ -12,13 +12,20 @@ import zipfile
 from pathlib import Path, PurePosixPath
 
 from common import CI_REPO, COMMIT, ROOT, profile, require, run, sha
+from diagnose_nova import verify_markers
 from kernel import split_module, verify_module
 from package import DEVICE_FILES
 from sukisu_source import (
-    DIAGNOSTIC_LOCK, VARIANTS, argv_lock, effective, overlay_lock, patch_inputs,
-    patched_files, pins,
+    DIAGNOSTIC_LOCK,
+    READER,
+    VARIANTS,
+    effective,
+    patch_identity,
+    patch_inputs,
+    patched_files,
+    pins,
+    release_lock,
 )
-from diagnose_nova import verify_markers
 from sukisu_verify import read_config
 
 MAX_FILE = 128 * 1024 ** 2
@@ -42,9 +49,29 @@ def verify_original(files, archive):
     return len(source)
 
 
-def content(archive, *, diagnostic=False, argv=False):
-    require(not (diagnostic and argv), "Choose a single archive profile")
-    selected_profile = "argv" if argv else "diagnostic" if diagnostic else "original"
+def check_patch(files, info, integrity, name):
+    changes = patched_files(name)
+    instrumented = name in ("diagnostic", "argv")
+    require(info.get("variant", "original") == name
+            and info.get("instrumented", instrumented) is instrumented,
+            "Kernel profile mismatch")
+    require(all(files[p.name] == p.read_bytes() for p in patch_inputs(name))
+            and all(info.get(k) == v for k, v in patch_identity(name).items()),
+            "Kernel patch receipt mismatch")
+    require(info.get("overlay_lock") == (sha(DIAGNOSTIC_LOCK) if instrumented else None)
+            and integrity.get("diagnostic_files", {}) == (changes if instrumented else {})
+            and integrity.get("release_files", {}) == (changes if name == "release" else {}),
+            "Unexpected source changes")
+    if name == "release":
+        require(info["instrumented"] is False
+                and integrity["source"][READER] == {"sha256": release_lock()["original_sha256"]}
+                and "kernel/include/nova_diag.h" not in integrity["source"],
+                "Release must start from the uninstrumented driver")
+    return effective(integrity["source"], changes)
+
+
+def content(archive, *, selected_profile="original"):
+    require(selected_profile in VARIANTS, "Unknown archive profile")
     files = {}
     links = {}
     total = 0
@@ -102,18 +129,7 @@ def content(archive, *, diagnostic=False, argv=False):
     require(integrity["commit"] == pin["commit"]
             and integrity["source_zip_sha256"] == pin["source_sha256"],
             "Unexpected source identity")
-    source = integrity["source"]
-    if selected_profile != "original":
-        lock = overlay_lock()
-        changes = patched_files(selected_profile)
-        require(all(files[p.name] == p.read_bytes() for p in patch_inputs(selected_profile))
-                and info["variant"] == selected_profile
-                and info["patch_sha256"] == lock["patch_sha256"]
-                and info["overlay_lock"] == sha(DIAGNOSTIC_LOCK)
-                and integrity["diagnostic_files"] == changes, "Unexpected diagnostic patch")
-        require(info.get("argv_patch_sha256") == (argv_lock()["patch_sha256"] if argv else None),
-                "Wrong argument patch")
-        source = effective(source, changes)
+    source = check_patch(files, info, integrity, selected_profile)
     selected = {k for k in source if k.startswith(("kernel/", "uapi/")) or k == "LICENSE"}
     actual_src = {n.removeprefix("source/") for n in files.keys() | links.keys()
                   if n.startswith("source/")}
@@ -134,13 +150,14 @@ def main():
     parser.add_argument("directory", type=Path)
     parser.add_argument("--commit", required=True)
     group = parser.add_mutually_exclusive_group()
-    group.add_argument("--diagnostic", action="store_true", help="Require the diagnostic build")
-    group.add_argument("--argv", action="store_true", help="Require the argument read candidate")
+    for name in VARIANTS:
+        group.add_argument("--" + name, dest="variant", action="store_const", const=name,
+                           help=f"Require the {name} profile")
     parser.add_argument("--source-zip", required=True, type=Path,
                         help="Original upstream ZIP selected by config/sukisu.json")
     args = parser.parse_args()
     require(re.fullmatch(COMMIT, args.commit), "Use a full reviewed Git commit")
-    selected = "argv" if args.argv else "diagnostic" if args.diagnostic else "original"
+    selected = args.variant or "original"
     profile_name = VARIANTS[selected]
     archive, = args.directory.glob(f"kodiak-*-{profile_name}.tar.zst")
     require((archive.parent / "SHA256SUMS").read_text().strip()
@@ -149,7 +166,7 @@ def main():
         "--signer-workflow", CI_REPO + "/.github/workflows/sukisu.yml",
         "--source-digest", args.commit, "--source-ref", "refs/heads/main",
         "--deny-self-hosted-runners")
-    files = content(archive, diagnostic=args.diagnostic, argv=args.argv)
+    files = content(archive, selected_profile=selected)
     count = verify_original(files, args.source_zip)
     info = json.loads(files["build.json"])
     require(info["commit"] == args.commit, "Wrong source commit")
@@ -157,7 +174,7 @@ def main():
         temp = Path(name)
         image = temp / "Image.lz4"
         image.write_bytes(files["Image.lz4"])
-        from kernel import read_image, modinfo
+        from kernel import modinfo, read_image
         raw = read_image(image)
         version, cfg = read_config(raw)
         verify_markers(raw, selected)

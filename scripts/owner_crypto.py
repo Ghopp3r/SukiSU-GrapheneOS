@@ -11,7 +11,7 @@ from owner_protocol import SIGNATURE_BYTES, check_request, encoded, public_trust
 
 
 def openssl(config, args, password=None):
-    result = subprocess.run([config["openssl"], *map(str, args)], capture_output=True,
+    result = subprocess.run([config["openssl"], *map(str, args)], capture_output=True, check=False,
                             input=None if password is None else password + b"\n", timeout=120)
     require(result.returncode == 0, "OpenSSL operation failed; no private output is logged")
     return result.stdout
@@ -95,7 +95,7 @@ def custota_signature(config, metadata, password, workspace):
         arguments = [config["custota_tool"], "show-csig", "-i", linux_path(target),
                      "-c", linux_path(config["ota_certificate"]), "-r"]
         args = ["wsl.exe", "-d", "Ubuntu", "--", *arguments] if os.name == "nt" else arguments
-        result = subprocess.run(args, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60)
+        result = subprocess.run(args, capture_output=True, timeout=60, check=False)
         require(result.returncode == 0 and result.stdout == metadata,
                 "The original Custota tool rejected the CMS signature or content")
         return signed

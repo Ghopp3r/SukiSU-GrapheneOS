@@ -84,7 +84,7 @@ def verify_module(payload, signature, cert, temp):
     result = subprocess.run(
         ["openssl", "cms", "-verify", "-binary", "-inform", "DER", "-in", "signature",
          "-nointern", "-certfile", cert, "-noverify", "-content", "payload"],
-        cwd=temp, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30,
+        cwd=temp, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=30, check=False,
     )
     require(result.returncode == 0, result.stderr.decode(errors="replace")[:400])
 

@@ -29,10 +29,12 @@ class NovaOtaTests(unittest.TestCase):
         }
         for wrong in ({"path": ".github/workflows/baseline.yml"}, {"status": "in_progress"},
                       {"conclusion": "failure"}, {"head_repository": {"full_name": "a/b"}}):
-            with self.subTest(wrong=wrong), patch("sukisu_ota.compare.api",
-                                                return_value={**record, **wrong}):
-                with self.assertRaises(ValueError):
-                    download(Path("unused"), "123")
+            with (
+                self.subTest(wrong=wrong),
+                patch("sukisu_ota.compare.api", return_value={**record, **wrong}),
+                self.assertRaises(ValueError),
+            ):
+                download(Path("unused"), "123")
 
     def test_inspection_does_not_cross_workflows(self):
         record = {
@@ -55,10 +57,12 @@ class NovaOtaTests(unittest.TestCase):
                     entry.linkname = "unexpected"
                     tar.addfile(entry)
                 stream.seek(0)
-                reader = tarfile.open(fileobj=stream, mode="r")
-                with patch("review_sukisu.tarfile.open", return_value=reader):
-                    with self.assertRaises(ValueError):
-                        content(Path("unused"))
+                with (
+                    tarfile.open(fileobj=stream, mode="r") as reader,
+                    patch("review_sukisu.tarfile.open", return_value=reader),
+                    self.assertRaises(ValueError),
+                ):
+                    content(Path("unused"))
 
     def test_inventory_must_match_original_zip(self):
         with tempfile.TemporaryDirectory() as tmp:
