@@ -6,7 +6,7 @@
 [![Build baseline](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/baseline.yml)
 [![Check for updates](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml/badge.svg?branch=main)](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/updates.yml)
 
-[Hardware status](docs/hardware-2026121600.md) · [Owner OTA](docs/owner-2026121600.md) · [Nova build](docs/sukisu-2026121600.md) · [Run a check](#run-a-check) · [Updates](docs/updates.md)
+[Hardware status](docs/argv.md#hardware-result) · [Owner OTA](docs/owner-signing.md) · [Nova build](docs/sukisu-2026121600.md) · [Run a check](#run-a-check) · [Updates](docs/updates.md)
 
 > [!IMPORTANT]
 > This is an independent project. The **clean reference build** contains no SukiSU, SUSFS or KPM. Rehearsals use test keys and export reports. The separate [owner workflow](docs/owner-signing.md) prepares an OTA using a local signer and a prior full test. No workflow touches a phone. Individual kernel files and test packages are not installable releases.
@@ -22,15 +22,15 @@
 | Build service | GitHub-hosted Ubuntu 24.04 x64 |
 | Output | Verified research bundle, checksums and GitHub provenance |
 
-**First result** · [Run 50682107086](docs/baseline-2026121600.md) passed all 403 driver signature checks. The kernel configuration matched the official release. The report lists the differences in the build ID, certificate and driver type metadata.
+**Hardware result** · On one Pixel 11 Pro XL running GrapheneOS `2026121600`, [the Nova `argv` profile](docs/argv.md#hardware-result) booted through Custota with the bootloader locked and both owner signing identities intact. Manager showed **Working**. The tester confirmed root in one app and then disabled that grant. This profile includes the startup fix and diagnostic counters. The [original driver](docs/hardware-2026121600.md) failed the Manager check.
 
-**OTA rehearsal** · [Run 50796256338](docs/ota-2026121600.md) verified two full test packages, both Custota signatures and all 386 driver placements. The result covers package contents only. Hardware boot and installation remain untested.
+**Clean reference** · [Run 50682107086](docs/baseline-2026121600.md) passed all 403 driver signature checks. The kernel configuration matched the official release. The report lists the differences in the build ID, certificate and driver type metadata.
+
+**OTA rehearsal** · [Run 50796256338](docs/ota-2026121600.md) verified two full test packages, both Custota signatures and all 386 driver placements. These disposable packages were checked offline.
 
 **Original Nova** · [Build and OTA results](docs/sukisu-2026121600.md) passed: unchanged upstream driver, no SUSFS, 403 verified module signatures and a complete Custota rehearsal with 386 driver placements. The kernel archive has GitHub provenance.
 
-**Owner-signed OTA** · [Package and independent verification](docs/owner-2026121600.md) passed using the existing owner signing identities. Firmware assembly ran on Actions; private keys remained local.
-
-**Hardware status** · [The first installation and boot](docs/hardware-2026121600.md) passed with the bootloader locked and snapshot merge complete. **Nova root is not working through the Manager yet:** it reports **Not installed**, with a seccomp-related driver-access error. Runtime compatibility remains unresolved.
+**Original owner-signed OTA** · [Package and independent verification](docs/owner-2026121600.md) passed using the existing owner signing identities. Firmware assembly ran on Actions. Private keys remained local.
 
 ## Run a check
 
@@ -57,7 +57,7 @@ For the initial reference, the 403 modules split into 310 Pixel drivers and 93 c
 | Compare Nova source versions without building them | [Review Nova](docs/nova.md) |
 | Inspect and build the original Nova driver | [SukiSU build](docs/sukisu-build.md) |
 | Investigate Manager detection with passive kernel counters | [Diagnostic build](docs/diagnostic.md) |
-| Review the startup argument read failure and candidate fix | [Argument reader](docs/argv.md) |
+| Review the startup fix and hardware test | [Argument reader](docs/argv.md) |
 | Verify a Nova build against the real OTA and Custota | [Nova OTA validation](docs/sukisu-ota.md) |
 | Prepare an OTA with existing owner keys kept on the PC | [Owner signing](docs/owner-signing.md) |
 | Review and adopt a proposed profile | [Update guide](docs/updates.md) |

@@ -12,7 +12,7 @@ from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
-from diagnose_nova import labels, latest, report, verify_markers
+from diagnose_nova import labels, latest, report, timeline, verify_markers
 from sukisu_ci import receipt
 from sukisu_source import patched_files
 
@@ -70,12 +70,41 @@ class DiagnosticTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 latest(broken)
 
+    def test_history_in_sample_order(self):
+        for version in (1, 2):
+            one = sample(1, version)
+            partial = sample(2, version)[:-1]
+            three = [line.replace("seq=1", "seq=2").replace("end=1", "end=2")
+                     .replace("INFO_SENT=0/0", "INFO_SENT=1/2") for line in sample(3, version)]
+            four = [line.replace("sample=3 ", "sample=4 ") for line in three]
+            rows = four + three + partial + one
+            result = timeline(iter(rows))
+            self.assertEqual([s["sample"] for s in result], [1, 3, 4])
+            self.assertEqual([s["counts"]["INFO_SENT"] for s in result], [0, 1, 1])
+            self.assertEqual(result[-1], latest(rows))
+            with self.assertRaises(ValueError):
+                timeline(one + partial)
+            with self.assertRaises(ValueError):
+                timeline(one + three + three)
+
+    def test_history_rejects_mixed_formats_and_counter_resets(self):
+        two = [line.replace("seq=1", "seq=2").replace("end=1", "end=2")
+               .replace("INFO_SENT=0/0", "INFO_SENT=1/2") for line in sample(2)]
+        for rows in (sample(1) + sample(2, 2), two + sample(3),
+                     sample(1) + [l.replace("INFO_SENT=1/2", "INFO_SENT=1/1") for l in two],
+                     sample(1) + [l.replace("START=1/1", "START=1/2") for l in two]):
+            with self.assertRaises(ValueError):
+                timeline(rows)
+
     def test_ignore_non_kernel_content(self):
         blob = io.BytesIO()
         with zipfile.ZipFile(blob, "w") as archive:
             text = ["private", *sample(3), "------ KERNEL LOG (dmesg) ------", *sample(1),
-                    "------ SYSTEM LOG ------", *sample(4)]
+                    "private inside", *sample(2), "------ SYSTEM LOG ------", *sample(4)]
             archive.writestr("bugreport-fixture.txt", "\n".join(text))
         result = report(blob)
-        self.assertEqual(result["sample"], 1)
-        self.assertNotIn("private", json.dumps(result))
+        history = report(blob, history=True)
+        self.assertEqual(result["sample"], 2)
+        self.assertEqual([s["sample"] for s in history], [1, 2])
+        self.assertEqual(result, history[-1])
+        self.assertNotIn("private", json.dumps(history))

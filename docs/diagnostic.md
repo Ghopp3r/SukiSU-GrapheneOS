@@ -29,7 +29,17 @@ For [owner signing](owner-signing.md), set `variant` to `diagnostic` in both loc
 
 The diagnostic image records aggregate counts and the sequence number of the most recent occurrence. A deferrable worker emits a first sample after about 10 seconds and up to 119 more at 30-second intervals. Idle periods can delay samples. No new marker contains app names, paths, arguments, process identifiers, addresses or keys.
 
-After a diagnostic boot, capture a baseline before opening Manager and a second report after opening it and waiting for another sample. Keep Android bug reports private. Run `python3 -B scripts/diagnose_nova.py /private/bugreport.zip` on each. The parser also accepts a binary pipe via `-`. It restricts input to the kernel section and returns only the latest complete, internally consistent sample. Compare counts within one boot. A missing sample is inconclusive.
+Keep bug reports private. The parser reads numeric markers from the kernel section in memory. It also accepts a binary pipe via `-`. The default command returns the latest complete sample.
+
+For a quick check, let the kernel record startup, open Manager, wait for the next sample and capture one report. Read the history with
+
+```sh
+python3 -B scripts/diagnose_nova.py --history /private/bugreport.zip
+```
+
+History lists complete samples in order. It requires at least two samples and rejects mixed formats and inconsistent counter changes. Look for an early sample before Manager communication, followed by a descriptor handoff and a response. Check the Manager screen separately. The [successful argv test](argv.md#hardware-result) retained all six baseline samples in the later report.
+
+If the log rotated, a stage is missing or precise attribution matters, use separate captures before and after the launch. Verify both belong to the same boot. A gap in sample numbers means the missing interval is unknown. A single report cannot establish the exact time of an app launch. Check the signed boot identity and global snapshot merge independently.
 
 | Stage | Counters to compare |
 | --- | --- |

@@ -61,7 +61,7 @@ Require the packaging and provenance jobs to pass. The **owner-result** artifact
 
 The verification report must identify the intended public AVB and OTA identities, the expected kernel archive, all 403 module signatures and all 386 installed module copies. The final check preserves AVB verification flags, rollback fields, unrelated payload targets and partition file metadata. System and recovery contain the same owner OTA certificate, and all Custota byte ranges are verified.
 
-An installable package has not yet been tested on hardware. Booting Nova, root grants, the Manager and an actual Custota installation/merge are separate checks. This workflow does not flash a device or publish an update feed.
+The [argv hardware result](argv.md#hardware-result) covers a single signed package for GrapheneOS `2026121600`. Verify installation, boot identity, global snapshot merge, Manager communication and app access separately for each new target. This workflow does not flash a device or publish an update feed.
 
 ## References
 

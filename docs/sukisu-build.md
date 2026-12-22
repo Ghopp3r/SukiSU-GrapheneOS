@@ -2,7 +2,7 @@
 
 [Home](../README.md) · [Workflow](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/sukisu.yml) · [Pinned inputs](../config/sukisu.json)
 
-**Verified result:** [2026121600 build and OTA report](sukisu-2026121600.md). The original driver compiled and the disposable Custota rehearsal passed. Owner signing and hardware testing remain separate.
+The [original build and OTA rehearsal](sukisu-2026121600.md) passed for GrapheneOS `2026121600`. The [first hardware check](hardware-2026121600.md) found a Manager connection failure. The [argv profile](argv.md#hardware-result) includes the startup fix that passed the device test.
 
 This variant integrates the original Nova driver into the tested GrapheneOS spacecraft kernel. It uses upstream commit `1439545f12bf`, the revision identified for Linux 6.18 by the author of [msg-GrapheneOS](https://github.com/mgiganto/msg-GrapheneOS/releases/tag/2026120600). The original Manager 3.0.0 is verified against both its release digest and the signing certificate expected by that driver.
 

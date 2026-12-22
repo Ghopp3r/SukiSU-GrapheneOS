@@ -28,7 +28,8 @@ def labels(version=1):
     return names
 
 
-def latest(lines):
+def _stable_samples(lines):
+    """Validate marker groups once and yield complete samples, newest first."""
     lines = [line for line in lines if re.search(r"NOVA_DIAG[12] sample=", line)]
     formats = {int(re.search(r"NOVA_DIAG([12]) sample=", l)[1]) for l in lines}
     require(len(formats) == 1, "Missing or mixed diagnostic formats")
@@ -70,10 +71,30 @@ def latest(lines):
             continue
         if not all(0 <= c <= s <= seq and bool(c) == bool(s) for c, s in data.values()):
             continue
-        return {"format": version, "sample": number, "sequence": seq,
-                "counts": {k: v[0] for k, v in data.items()},
-                "last_event": {k: v[1] for k, v in data.items()}}
-    raise ValueError("No complete stable Nova sample. Do not infer zero counts.")
+        yield {"format": version, "sample": number, "sequence": seq,
+               "counts": {k: v[0] for k, v in data.items()},
+               "last_event": {k: v[1] for k, v in data.items()}}
+
+
+def latest(lines):
+    result = next(_stable_samples(lines), None)
+    require(result is not None, "No complete stable Nova sample. Do not infer zero counts.")
+    return result
+
+
+def timeline(lines):
+    """Keep numeric history in sample order, independent of host and device clocks."""
+    samples = list(_stable_samples(lines))
+    require(len(samples) >= 2, "History needs at least two complete stable Nova samples.")
+    samples.reverse()
+    for previous, current in zip(samples, samples[1:]):
+        for key, count in current["counts"].items():
+            delta = count - previous["counts"][key]
+            last = current["last_event"][key]
+            unchanged = delta == 0 and last == previous["last_event"][key]
+            advanced = delta > 0 and last >= previous["sequence"] + delta
+            require(unchanged or advanced, "Inconsistent Nova counter history.")
+    return samples
 
 
 def kernel_section(stream):
@@ -99,19 +120,22 @@ def verify_markers(image, name):
                 "Missing diagnostic labels")
 
 
-def report(source):
+def report(source, *, history=False):
     with zipfile.ZipFile(source) as archive:
         entries = [e for e in archive.infolist()
                    if re.fullmatch(r"bugreport-[^/]+\.txt", e.filename)]
         require(len(entries) == 1 and entries[0].file_size < 512 * 1024 ** 2,
                 "Expected one Android bugreport text file")
         with archive.open(entries[0]) as stream:
-            return latest(kernel_section(stream))
+            lines = kernel_section(stream)
+            return timeline(lines) if history else latest(lines)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--history", action="store_true",
+                        help="Return all stable samples in order. Requires at least two.")
     parser.add_argument("report", help="Private bugreport ZIP or - for a binary pipe")
     args = parser.parse_args()
     source = io.BytesIO(sys.stdin.buffer.read()) if args.report == "-" else Path(args.report)
-    print(json.dumps(report(source), indent=2))
+    print(json.dumps(report(source, history=args.history), indent=2))

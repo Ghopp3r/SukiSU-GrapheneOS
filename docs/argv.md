@@ -2,7 +2,24 @@
 
 [Home](../README.md) · [Hardware baseline](diagnostic.md) · [Candidate patch](../config/nova-argv.patch) · [Source hashes](../config/argv.json)
 
-The `argv` profile tests a startup compatibility fix for the owner-built Pixel 11 Pro XL kernel. It keeps the release Manager and the previously reviewed driver policy. A successful build does not establish a successful boot or root access.
+The `argv` profile combines a startup compatibility fix with diagnostic counters. It keeps the release Manager and the previously reviewed driver policy. The original and diagnostic profiles remain available for comparison.
+
+## Hardware result
+
+On 2026-12-22, a Pixel 11 Pro XL running GrapheneOS `2026121600` booted the owner-signed `argv` update. The original Nova Manager (35000) displayed **Working**. The tester confirmed root in one app and then disabled its access. This result covers one device, one release and this instrumented profile without SUSFS or KPM.
+
+| Check | Result |
+| --- | --- |
+| Build | [Kernel 50914067722](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/50914067722) and [owner OTA 51044414493](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/51044414493) at [81898e6](https://github.com/Ghopp3r/SukiSU-GrapheneOS/commit/81898e6f81032c26b0f51c05165f3a336f337082) |
+| Installation | Custota 6.13, all 38 target hashes matched, no wipe scheduled, global snapshot merge and cleanup succeeded |
+| Boot | Locked bootloader, matching owner AVB identity, OTA certificate and signed vbmeta, SELinux and verity enforcing |
+| Startup | The first sample showed one successful tagged argument read, no copy failures and one event each for ZYGOTE_OK, POST_FS and WATCH_OK |
+| Manager discovery | The second sample recorded APK_ACCEPT and MANAGER_SET |
+| Cold launch | MANAGER_MATCH, MANAGER_FD_OK and INFO_MANAGER increased by one. All three information requests received replies. No descriptor or response failures appeared. |
+
+The previous seccomp and missing-descriptor messages were absent. The combined fix preserved filename tags and allowed normal bounded reads. The task fault counters did not increase during the successful argument read. This test cannot isolate which change restored the initial match. No per-app compatibility exception was needed.
+
+Both kernels use the same release string. Check the kernel run and signed image identity before interpreting the [diagnostic history](diagnostic.md#read-the-markers).
 
 ## Evidence from the diagnostic boot
 

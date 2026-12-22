@@ -17,7 +17,7 @@ The second pass uses the shared [OTA rehearsal](ota.md) with a Nova-specific arc
 
 Relative to the control, exactly `boot`, `vendor_kernel_boot`, `system_dlkm`, `vendor_dlkm` and `vbmeta` must change. The final signed package is extracted again. Kernel bytes, all installed module bytes, load order, labels, unrelated file contents, AVB flags, rollback fields, Custota signatures and update metadata are checked.
 
-The original Nova Manager is not injected into the OTA. Its official download and verified identity are recorded in the kernel bundle. Manager installation and root grants are hardware checks for a later stage.
+The original Nova Manager is distributed separately from the OTA. Its official download and verified identity are recorded in the kernel bundle. See the [argv hardware result](argv.md#hardware-result) for the separate Manager and root checks.
 
 ## Locked bootloader and existing keys
 
