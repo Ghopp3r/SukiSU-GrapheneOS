@@ -13,8 +13,9 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 from common import profile
-from package import DEVICE_FILES
+from package import DEVICE_FILES, bundle_readme
 from review import read_files
+from sukisu_source import VARIANTS
 
 
 def fixture(error=""):
@@ -54,6 +55,22 @@ def fixture(error=""):
 
 
 class ReviewTests(unittest.TestCase):
+    def test_bundle_instructions_cover_each_profile(self):
+        root = Path(__file__).resolve().parents[1]
+        commit = "a" * 40
+        for name in ("baseline", *VARIANTS):
+            with self.subTest(name=name):
+                body = bundle_readme(name, profile(), commit)
+                self.assertIn(name, body.splitlines()[0])
+                self.assertIn(profile()["os_release"], body)
+                self.assertIn("Do not flash", body)
+                self.assertNotIn("](../", body)
+                for doc in ("release.md", "updates.md"):
+                    self.assertTrue((root / "docs" / doc).is_file())
+                    self.assertIn(f"/blob/{commit}/docs/{doc}", body)
+        with self.assertRaises(ValueError):
+            bundle_readme("release", profile(), "main")
+
     def check_fixture(self, error):
         # Exercise the streaming reader on older Python versions without stdlib Zstandard.
         with (

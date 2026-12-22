@@ -7,7 +7,7 @@ import shutil
 import tempfile
 from pathlib import Path
 
-from common import PROFILE, ROOT, require, run, sha, summary, write_json
+from common import CI_REPO, COMMIT, PROFILE, ROOT, require, run, sha, summary, write_json
 from kernel import LOAD_LISTS, TREES, check_trees, inspect_config, inventory, read_image
 
 DEVICE_FILES = [
@@ -31,6 +31,21 @@ def copy_file(source, dest):
     require(source.is_file() and not source.is_symlink(), f"Not a flat file: {source}")
     require(0 < source.stat().st_size < 128 * 1024 * 1024, f"Unexpected size: {source}")
     shutil.copyfile(source, dest)
+
+
+def bundle_readme(variant, lock, commit):
+    """Keep archived instructions tied to the exact build, independent of docs filenames."""
+    require(re.fullmatch(COMMIT, commit), "Expected an exact build revision")
+    base = f"https://github.com/{CI_REPO}/blob/{commit}"
+    return (
+        f"# Pixel 11 Pro XL kernel · {variant}\n\n"
+        f"GrapheneOS `{lock['os_release']}` · `{lock['device']}` · `{lock['target']}`\n\n"
+        "**Kernel archive only.** Do not flash this archive or select it in Custota. "
+        "Keep the kernel and its matching modules together.\n\n"
+        "See `build.json` for the workflow identity and `SHA256SUMS` for file checksums. "
+        "Verify GitHub provenance before use.\n\n"
+        f"[Build reference]({base}/docs/release.md) · [Update guide]({base}/docs/updates.md)\n"
+    )
 
 
 def verify_outputs(dist, cert, reference, lock):
@@ -73,7 +88,8 @@ def pack(top, lock):
         copy_file(dist / name, stage / name)
     copy_file(PROFILE, stage / "kodiak.json")
     copy_file(top / "resolved.xml", stage / "sources.xml")
-    copy_file(ROOT / "docs/artifacts.md", stage / "README.md")
+    (stage / "README.md").write_text(bundle_readme("baseline", lock, os.environ["GITHUB_SHA"]),
+                                     encoding="utf-8", newline="\n")
     copy_file(ROOT / "LICENSE", stage / "LICENSE")
     copy_file(cert, stage / "module-signer.x509")
     (stage / "kernel.config").write_text(cfg, encoding="utf-8")

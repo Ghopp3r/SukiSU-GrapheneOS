@@ -1,49 +1,62 @@
-# SukiSU Nova • release profile
+# Build and test results
 
-[Home](../README.md) · [Startup fix](../config/nova-release.patch) · [Reviewed hashes](../config/release.json) · [Hardware evidence](argv.md#hardware-result)
+[Home](../README.md) · [Update guide](updates.md) · [Security](../SECURITY.md)
 
-[2026121600 verification report](release-2026121600.md) · Kernel build, provenance, both disposable OTA checks and private owner delivery passed.
+## Device test
 
-Use **release** for the Pixel 11 Pro XL (`kodiak`). It uses the official GrapheneOS kernel sources selected by the signed release, the pinned upstream Nova driver and one compatibility patch. The Manager is the original signed APK. SUSFS, KPM and our diagnostic counters are absent.
+GrapheneOS `2026121600` · Android security patch `2026-12-05` · Pixel 11 Pro XL · Linux `6.18.67`
+
+| Check | Result on one Pixel |
+| --- | --- |
+| Custota 6.13 | The full update installed from a local folder. All 38 target partition hashes matched. |
+| Verified boot | The bootloader stayed locked. The signed vbmeta digest matched the package. The AVB public key and system OTA certificate matched the previous installation. |
+| Android | The user profile unlocked with file encryption active, verity and SELinux enforcing. |
+| Snapshots | Global merge completed in 28.58 seconds. Cleanup succeeded. |
+| Nova | Manager 35000 reported **Built-in / Working** and driver **35001-6** after a cold launch. |
+
+Manager communication passed on `release`. A separate app root test passed on the earlier `argv` build. That test has not been repeated on this release. Zygisk has its own status in Manager.
 
 ## What changed
 
-The patch edits only `kernel/runtime/ksud_integration.c` in Nova. Startup reads keep the original ARM64 user pointer and use a bounded copy that can fault in a page in the sleepable syscall path. The reader rejects inaccessible, empty or truncated arguments. Expected startup strings, Manager authentication, permission policy and descriptor lifetime stay unchanged.
+**Kernel integration.** The build checks the signed [GrapheneOS manifest](https://github.com/GrapheneOS/platform_manifest/blob/2026121600/default.xml) and device prebuilts. The [kernel lock](../config/kodiak.json) pins the Pixel and Android common revisions recorded in the shipped modules, plus the dependency manifest. Kbuild integrates the [pinned Nova source](../config/sukisu.json) into the ARM64 `spacecraft` kernel.
 
-The kernel integration adds the Kbuild entry, configuration fragment and pinned version metadata described in [the source notes](sukisu-build.md). The firmware path includes Custota and OEMUnlockOnBoot. It preserves the owner signing identities. The project makes no change to the phone's OEM unlocking toggle.
+**Startup fix.** The original driver missed Zygote startup. The [patch](../config/nova-release.patch) changes only `kernel/runtime/ksud_integration.c`. It preserves ARM64 user pointer tags and permits bounded reads that can load a page in the sleepable syscall path. Empty or truncated arguments cannot match. Manager authentication and permission policy are unchanged. The build [checks the original and patched bytes](../config/release.json) and reverses the patch on a temporary copy.
 
-| Profile | Purpose | Counters |
-| --- | --- | ---: |
-| `release` | Startup fix applied directly to upstream | 0 |
-| `original` | Unmodified driver for comparison | 0 |
-| `diagnostic` | Investigation of the original failure | 66 |
-| `argv` | Hardware-tested startup fix with instrumentation | 78 |
+**Firmware.** The OTA carries the matching kernel and drivers, Custota and OEMUnlockOnBoot. Compared with the previous instrumented package, only `boot`, `vendor_kernel_boot`, `system_dlkm`, `vendor_dlkm` and `vbmeta` changed. The 6,890 kernel settings and 11 board and module configuration files matched.
 
-The instrumented build passed a root test on GrapheneOS 2026121600. Each release build needs its own device check. The kernel release string alone cannot distinguish profiles.
+## Build evidence
 
-## Build with a review pause
+| Stage | Verified result |
+| --- | --- |
+| [Stable](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/51064202266) | The signed reference and full OTA matched all three input files. |
+| [Kernel 51058456354](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/51058456354) · [Approval](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/51060531562) | Reviewed 1,042 upstream entries. Verified 403 module signatures and GitHub provenance. |
+| [Inspection](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/51079429662) · [Rehearsal](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/51079959252) | Two full test packages, 386 driver placements and seven signed ranges per OTA passed. |
+| [Pilot](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/51082959437) · [Final OTA](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/runs/51085208452) | The original keys signed the release locally. The encrypted package was received and verified privately. |
 
-1. Open [SukiSU build](https://github.com/Ghopp3r/SukiSU-GrapheneOS/actions/workflows/sukisu.yml). Select `main`, `release`, mode `stage`, and leave the check ID empty.
-2. Wait for **Wait for an independent approval of this inspection**. Download the preflight artifact. Compare the commit, source ZIP, release patch and Manager digests with Git. Check the generated configuration, the one changed driver file and the absence of diagnostic files. Stop on any discrepancy.
-3. Within 30 minutes, run the same workflow with `release`, mode `approve` and the waiting **stage run ID** as check ID. The approval job validates the matching receipt. The original job rechecks its inputs before compiling on that same VM.
-4. Use the **stage run ID** for all following steps. Wait for the kernel and provenance jobs to pass. The approval run contains no kernel.
+<details>
+<summary>Exact inputs and SHA-256 checksums</summary>
 
-If you need more time, use `standard` twice on the same commit, first without a check ID and then with the completed inspection ID. This prepares a fresh VM twice. A failed or expired stage needs a fresh review.
+| Item | Value |
+| --- | --- |
+| Kernel build commit | [f467e08](https://github.com/Ghopp3r/SukiSU-GrapheneOS/commit/f467e0843a3cea28e444c51a7fefbde77dc72afd) |
+| Packaging commit | [d8ee125](https://github.com/Ghopp3r/SukiSU-GrapheneOS/commit/d8ee1254c9b014484da4db926206336a7200a640) |
+| Nova source | [1439545](https://github.com/SukiSU-Nova/SukiSU-Nova/commit/1439545f12bffe0263690ba862139b70ee5f20cf) |
+| Startup patch | `991581ac2897a4cc6382465c68a5b95fdec96fd53727cccb3467b3d2f57eb7ea` |
+| Kernel archive | `a809b5af0bfa900ff55f0f141d37e30816e5a7ba55b17277cfa6f317eb22ccc5` |
+| Image.lz4 | `9d2758c74f2fe6fcaabce0e00ee2a3c857957ea25ea7482ad44f665185723084` |
 
-## Verify the result
+</details>
 
-Download the stage's kernel bundle and the source ZIP at the commit in [sukisu.json](../config/sukisu.json). The local review needs Python 3.14, GitHub CLI, OpenSSL and LZ4. Set `KERNEL_COMMIT` to the full repository commit of the kernel run. For an eligible [platform-only update](updates.md#3-decide-whether-to-rebuild), add `--allow-platform-update`.
+## Build profiles
 
-The following POSIX shell example uses the numeric stage ID in `BUILD_ID`. Run it from a clean checkout. Use a fresh download directory.
+Use **release** for routine updates. The other profiles are for comparison and investigation.
 
-```sh
-KERNEL_COMMIT=$(gh run view "$BUILD_ID" --json headSha --jq .headSha)
-ATTEMPT=$(gh run view "$BUILD_ID" --json attempt --jq .attempt)
-NOVA_COMMIT=$(python3 -c 'import json; print(json.load(open("config/sukisu.json"))["commit"])')
-gh run download "$BUILD_ID" --name "kodiak-sukisu-release-$BUILD_ID-$ATTEMPT" --dir bundle
-curl -fL "https://codeload.github.com/SukiSU-Nova/SukiSU-Nova/zip/$NOVA_COMMIT" -o nova-source.zip
-python3 -B scripts/review_sukisu.py bundle --release \
-  --source-zip nova-source.zip --commit "$KERNEL_COMMIT"
-```
+| Profile | Purpose |
+| --- | --- |
+| `release` | Nova with the startup fix, no added diagnostics, SUSFS or KPM |
+| `baseline` | Separate reference kernel without Nova |
+| `original` | Original Nova driver without the startup fix |
+| `diagnostic` | Original driver with 66 investigation counters |
+| `argv` | Startup fix with 78 investigation counters |
 
-The archive contains the compiled sources, configuration, integration changes, device files and signed drivers. A kernel archive cannot be installed through Custota. Continue with [OTA verification](sukisu-ota.md) and [owner signing](owner-signing.md), using `release` throughout. Never install a test package or use a Manager flashing option on the locked device.
+Keep each kernel with its own signed drivers. Use the signed vbmeta digest to distinguish installed builds with the same Linux version string.

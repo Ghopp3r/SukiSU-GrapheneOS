@@ -34,7 +34,7 @@ from diagnose_nova import verify_markers
 from kernel import check_trees, inspect_config, read_image
 from ota_inputs import fetch
 from owner_io import api, artifacts, command, run_record
-from package import DEVICE_FILES, copy_file
+from package import DEVICE_FILES, bundle_readme, copy_file
 from sukisu_source import (
     DIAGNOSTIC_LOCK,
     VARIANTS,
@@ -279,11 +279,11 @@ def export(top):
         (ROOT / "config/sukisu.json", "sukisu.json"),
         (ROOT / "config/kodiak.json", "kodiak.json"),
         (top / "resolved.xml", "sources.xml"),
-        (ROOT / "docs" / {"original": "sukisu-build.md", "diagnostic": "diagnostic.md",
-                          "argv": "argv.md", "release": "release.md"}[variant()], "README.md"),
         (ROOT / "LICENSE", "LICENSE"),
     ]:
         shutil.copyfile(src, out / dest)
+    (out / "README.md").write_text(bundle_readme(variant(), profile(), os.environ["GITHUB_SHA"]),
+                                   encoding="utf-8", newline="\n")
     # Ship the complete compiled driver source and UAPI, with their original licenses.
     # The official Manager stays at its upstream release location.
     source = work / "SukiSU"
